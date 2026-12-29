@@ -176,6 +176,7 @@ export function renderSemesterForm(
 
 function getStatusBadgeClass(status) {
   switch (status) {
+    case 'active':
     case 'in_progress':
       return 'badge badge-accent';
     case 'completed':
@@ -188,6 +189,7 @@ function getStatusBadgeClass(status) {
 
 function getStatusLabel(status) {
   switch (status) {
+    case 'active':
     case 'in_progress':
       return 'قيد الدراسة';
     case 'completed':

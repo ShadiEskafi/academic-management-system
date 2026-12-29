@@ -28,7 +28,7 @@ export function openActivationModal({ initialEmail = '' } = {}) {
   // حالة المكون المحلية (Local Component State)
   let isSubmitting = false;
   let errorMessage = '';
-  let errorType = 'generic'; // 'generic' | 'unapproved' | 'already_registered'
+  let errorType = 'generic'; // 'generic' | 'unapproved' | 'already_registered' | 'email_confirmation'
 
   // نموذج الحقول
   const formData = {
@@ -54,6 +54,10 @@ export function openActivationModal({ initialEmail = '' } = {}) {
   }
   window.addEventListener('keydown', handleKeyDown);
 
+  modalRoot.addEventListener('click', (e) => {
+    if (e.target === modalRoot) closeModal();
+  });
+
   function render() {
     modalRoot.innerHTML = `
       <div class="waitlist-modal-card" role="dialog" aria-modal="true" aria-labelledby="activation-modal-title">
@@ -73,12 +77,12 @@ export function openActivationModal({ initialEmail = '' } = {}) {
         ${
           errorMessage
             ? `
-              <div class="waitlist-error-banner" role="alert">
-                <span class="error-banner-icon">${icons.alertTriangle(16)}</span>
+              <div class="waitlist-error-banner" role="alert" ${errorType === 'email_confirmation' ? 'style="background:rgba(16,185,129,0.12);border-color:rgba(16,185,129,0.35);color:#10b981;"' : ''}>
+                <span class="error-banner-icon">${errorType === 'email_confirmation' ? icons.check(16) : icons.alertTriangle(16)}</span>
                 <div class="error-banner-content">
                   <span class="error-text">${escapeHtml(errorMessage)}</span>
                   ${
-                    errorType === 'already_registered'
+                    errorType === 'already_registered' || errorType === 'email_confirmation'
                       ? `
                         <div>
                           <button type="button" class="waitlist-quick-login-link" id="btn-quick-login">
@@ -122,7 +126,6 @@ export function openActivationModal({ initialEmail = '' } = {}) {
               class="waitlist-input bidi-plaintext" 
               dir="ltr" 
               placeholder="••••••••" 
-              value="${escapeHtml(formData.password)}" 
               minlength="8" 
               required 
               autocomplete="new-password"
@@ -139,7 +142,6 @@ export function openActivationModal({ initialEmail = '' } = {}) {
               class="waitlist-input bidi-plaintext" 
               dir="ltr" 
               placeholder="••••••••" 
-              value="${escapeHtml(formData.confirmPassword)}" 
               minlength="8" 
               required 
               autocomplete="new-password"
@@ -173,10 +175,6 @@ export function openActivationModal({ initialEmail = '' } = {}) {
     // أحداث الإغلاق
     const closeBtn = modalRoot.querySelector('.waitlist-close-btn');
     if (closeBtn) closeBtn.addEventListener('click', closeModal);
-
-    modalRoot.addEventListener('click', (e) => {
-      if (e.target === modalRoot) closeModal();
-    });
 
     // زر التحويل لتسجيل الدخول
     const switchToLoginBtn = modalRoot.querySelector('#btn-switch-to-login');
@@ -286,12 +284,24 @@ export function openActivationModal({ initialEmail = '' } = {}) {
 
             errorMessage = userMessage;
             errorType = isAlreadyRegistered ? 'already_registered' : 'unapproved';
+            formData.password = '';
+            formData.confirmPassword = '';
             isSubmitting = false;
             render();
             return;
           }
 
-          // تم التفعيل بنجاح!
+          if (!data?.session) {
+            errorMessage = 'تم تفعيل حسابك بنجاح! يرجى التحقق من بريدك الإلكتروني لتأكيد الحساب ثم تسجيل الدخول.';
+            errorType = 'email_confirmation';
+            formData.password = '';
+            formData.confirmPassword = '';
+            isSubmitting = false;
+            render();
+            return;
+          }
+
+          // تم التفعيل والدخول بنجاح!
           closeModal();
           // الانتقال التلقائي للداشبورد (حيث يتولى الراوتر فحص حالة Onboarding والدخول)
           window.location.hash = '#/dashboard';
@@ -316,6 +326,8 @@ export function openActivationModal({ initialEmail = '' } = {}) {
 
           errorMessage = userMessage;
           errorType = isAlreadyRegistered ? 'already_registered' : 'unapproved';
+          formData.password = '';
+          formData.confirmPassword = '';
           isSubmitting = false;
           render();
         }

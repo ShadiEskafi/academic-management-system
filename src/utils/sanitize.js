@@ -9,7 +9,7 @@
  * @returns {string} النص المُطهَّر الآمن للإدراج في HTML
  */
 export function escapeHtml(str) {
-  if (!str) return '';
+  if (str === null || str === undefined) return '';
   return String(str)
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
@@ -45,5 +45,20 @@ export function isValidEmail(email) {
   if (str.length === 0 || str.length > 254) return false;
   const emailRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
   return emailRegex.test(str);
+}
+
+/**
+ * تعقيم خلايا ملف CSV ضد حقن صيغ Excel (CSV Formula Injection)
+ *
+ * @param {*} value - قيمة الخلية المراد تصديرها
+ * @returns {string} قيمة CSV آمنة ومحاطة بعلامتي اقتباس
+ */
+export function sanitizeCsvCell(value) {
+  if (value === null || value === undefined) return '""';
+  let str = String(value);
+  if (/^[=+\-@\t\r]/.test(str)) {
+    str = `'${str}`;
+  }
+  return `"${str.replace(/"/g, '""')}"`;
 }
 

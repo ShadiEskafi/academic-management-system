@@ -368,34 +368,45 @@ export async function renderCourseDetailPage(
       }
     });
 
-    parentMap.forEach((children, parentId) => {
-      const parentTopic = rawTopicsList.find((t) => t.id === parentId);
-      if (!parentTopic) return;
-      const allChildrenCompleted = children.every((c) => c.status === 'completed');
-      const anyChildInProgress = children.some(
-        (c) => c.status === 'in_progress' || c.status === 'completed'
-      );
+    // تصعيد الحالة من الأسفل إلى الأعلى عبر جميع المستويات (حتى عمق 10 مستويات لمنع أي حلقة لا نهائية)
+    for (let pass = 0; pass < 10; pass++) {
+      let changed = false;
 
-      const newParentStatus = allChildrenCompleted
-        ? 'completed'
-        : anyChildInProgress
-        ? 'in_progress'
-        : 'not_started';
-
-      if (parentTopic.status !== newParentStatus) {
-        parentTopic.status = newParentStatus;
-        const parentWrapper = treeContainer.querySelector(
-          `[data-topic-id="${CSS.escape(parentId)}"]`
+      parentMap.forEach((children, parentId) => {
+        const parentTopic = rawTopicsList.find((t) => t.id === parentId);
+        if (!parentTopic) return;
+        const allChildrenCompleted = children.every((c) => c.status === 'completed');
+        const anyChildInProgress = children.some(
+          (c) =>
+            c.status === 'in_progress' ||
+            c.status === 'completed' ||
+            c.status === 'needs_review'
         );
-        if (parentWrapper) {
-          const badgeEl = parentWrapper.querySelector('.topic-parent-status-badge');
-          if (badgeEl) {
-            badgeEl.className = `${getTopicStatusBadgeClass(newParentStatus)} topic-parent-status-badge`;
-            badgeEl.textContent = getTopicStatusLabel(newParentStatus);
+
+        const newParentStatus = allChildrenCompleted
+          ? 'completed'
+          : anyChildInProgress
+          ? 'in_progress'
+          : 'not_started';
+
+        if (parentTopic.status !== newParentStatus) {
+          parentTopic.status = newParentStatus;
+          changed = true;
+          const parentWrapper = treeContainer.querySelector(
+            `[data-topic-id="${CSS.escape(parentId)}"]`
+          );
+          if (parentWrapper) {
+            const badgeEl = parentWrapper.querySelector('.topic-parent-status-badge');
+            if (badgeEl) {
+              badgeEl.className = `${getTopicStatusBadgeClass(newParentStatus)} topic-parent-status-badge`;
+              badgeEl.textContent = getTopicStatusLabel(newParentStatus);
+            }
           }
         }
-      }
-    });
+      });
+
+      if (!changed) break;
+    }
   }
 
   async function handleTopicStatusChange(topicId, newStatus, previousStatus) {
@@ -752,10 +763,14 @@ export async function renderCourseDetailPage(
   }
 
   function renderMetrics(topics, studyStats) {
-    const totalTopics = topics.length;
-    const completedTopics = topics.filter((t) => t.status === 'completed').length;
-    const inProgressTopics = topics.filter((t) => t.status === 'in_progress').length;
-    const needsReviewTopics = topics.filter((t) => t.status === 'needs_review').length;
+    // حساب الإحصائيات ونسبة الإنجاز على المواضيع الورقية (Leaf Topics) فقط لتطابق قاعدة البيانات
+    const parentIds = new Set(topics.map((t) => t.parent_id).filter(Boolean));
+    const leafTopics = topics.filter((t) => !parentIds.has(t.id));
+
+    const totalTopics = leafTopics.length;
+    const completedTopics = leafTopics.filter((t) => t.status === 'completed').length;
+    const inProgressTopics = leafTopics.filter((t) => t.status === 'in_progress').length;
+    const needsReviewTopics = leafTopics.filter((t) => t.status === 'needs_review').length;
 
     const progressPercent = totalTopics > 0 ? Math.round((completedTopics / totalTopics) * 100) : 0;
 

@@ -76,6 +76,7 @@ export async function getAdminDashboardData() {
   const statusCounts = {
     pending: 0,
     approved: 0,
+    activated: 0,
     contacted: 0,
     archived: 0,
   };
@@ -99,7 +100,7 @@ export async function getAdminDashboardData() {
     }
   });
 
-  const approvedCount = statusCounts.approved || 0;
+  const approvedCount = (statusCounts.approved || 0) + (statusCounts.activated || 0);
   const conversionRate = totalWaitlist > 0 ? ((approvedCount / totalWaitlist) * 100).toFixed(1) : '0.0';
 
   const totalCodes = inviteCodes.length;

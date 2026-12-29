@@ -5,6 +5,7 @@ import { icons } from '../../utils/icons.js';
 import { escapeHtml } from '../../utils/sanitize.js';
 import { createManualPlannerSession } from '../../api/planner.js';
 import { showToast } from '../../utils/toast.js';
+import { formatLocalDateYMD } from '../../utils/studyPlanner.js';
 
 export function renderManualSessionModal({ courses = [], defaultDate = new Date(), onSave }) {
   const overlay = document.createElement('div');
@@ -30,7 +31,7 @@ export function renderManualSessionModal({ courses = [], defaultDate = new Date(
     courseOptions += `<option value="${c.id}">${escapeHtml(c.title)}</option>`;
   });
 
-  const formattedDateIso = defaultDate.toISOString().split('T')[0];
+  const formattedDateIso = formatLocalDateYMD(defaultDate);
 
   overlay.innerHTML = `
     <div class="modal-card card" style="
@@ -163,9 +164,16 @@ export function renderManualSessionModal({ courses = [], defaultDate = new Date(
     submitBtn.disabled = true;
     submitBtn.textContent = 'جاري الحفظ...';
 
+    const selectedCourse = courses.find((c) => String(c.id) === String(courseId));
+    const selectedCourseTitle = selectedCourse?.title || '';
+    const selectedTopicOption = topicSelect.options[topicSelect.selectedIndex];
+    const selectedTopicTitle = topicId && selectedTopicOption ? selectedTopicOption.text : 'مذاكرة عامة للمساق';
+
     const { session, error } = await createManualPlannerSession({
       courseId,
+      courseTitle: selectedCourseTitle,
       topicId,
+      topicTitle: selectedTopicTitle,
       scheduledStart,
       scheduledEnd,
       notes: notesVal,

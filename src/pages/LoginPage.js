@@ -96,7 +96,6 @@ export function renderLoginPage(container) {
                 class="waitlist-input bidi-plaintext" 
                 dir="ltr" 
                 placeholder="••••••••" 
-                value="${escapeHtml(formData.password)}" 
                 required 
                 autocomplete="current-password"
               />
@@ -186,6 +185,7 @@ export function renderLoginPage(container) {
 
           if (error) {
             errorMessage = 'البريد الإلكتروني أو كلمة المرور غير صحيحة. تأكد من صحة بياناتك.';
+            formData.password = '';
             isSubmitting = false;
             render();
             return;
@@ -195,6 +195,7 @@ export function renderLoginPage(container) {
           window.location.hash = '#/dashboard';
         } catch (err) {
           errorMessage = 'البريد الإلكتروني أو كلمة المرور غير صحيحة. تأكد من صحة بياناتك.';
+          formData.password = '';
           isSubmitting = false;
           render();
         }

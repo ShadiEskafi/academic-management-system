@@ -164,16 +164,26 @@ export async function renderWeeklyPlannerPage(container) {
 
     const dayLabelsAr = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
     const todayObj = new Date();
-    const todayDayIdx = todayObj.getDay();
 
-    let gridHeadersHtml = '';
-    let gridColumnsHtml = '';
+    const headersGrid = document.createElement('div');
+    headersGrid.style.cssText = `
+      display: grid;
+      grid-template-columns: repeat(7, minmax(130px, 1fr));
+      gap: var(--space-3);
+      margin-bottom: var(--space-3);
+    `;
+
+    const columnsGrid = document.createElement('div');
+    columnsGrid.style.cssText = `
+      display: grid;
+      grid-template-columns: repeat(7, minmax(130px, 1fr));
+      gap: var(--space-3);
+    `;
 
     for (let i = 0; i < 7; i++) {
       const colDate = new Date(currentWeekStart);
       colDate.setDate(colDate.getDate() + i);
 
-      const dayKey = INDEX_TO_DAY[i];
       const isToday =
         colDate.getDate() === todayObj.getDate() &&
         colDate.getMonth() === todayObj.getMonth() &&
@@ -189,24 +199,26 @@ export async function renderWeeklyPlannerPage(container) {
         );
       });
 
-      gridHeadersHtml += `
-        <div class="calendar-header-col ${isToday ? 'today-col' : ''}" style="
-          text-align: center;
-          padding: var(--space-3);
-          background: ${isToday ? 'rgba(99, 102, 241, 0.12)' : 'var(--color-bg-secondary)'};
-          border-radius: var(--radius-md);
-          border: ${isToday ? '1px solid var(--color-primary)' : '1px solid var(--color-border)'};
-        ">
-          <div style="font-size: 13px; font-weight: 700; color: ${isToday ? 'var(--color-primary)' : 'var(--color-text)'};">
-            ${dayLabelsAr[i]}
-          </div>
-          <div style="font-size: 11px; color: var(--color-text-secondary); margin-top: 2px;">
-            ${colDate.getDate()} ${colDate.toLocaleDateString('ar-EG', { month: 'short' })}
-          </div>
+      const headerCol = document.createElement('div');
+      headerCol.className = `calendar-header-col ${isToday ? 'today-col' : ''}`;
+      headerCol.style.cssText = `
+        text-align: center;
+        padding: var(--space-3);
+        background: ${isToday ? 'rgba(99, 102, 241, 0.12)' : 'var(--color-bg-secondary)'};
+        border-radius: var(--radius-md);
+        border: ${isToday ? '1px solid var(--color-primary)' : '1px solid var(--color-border)'};
+      `;
+      headerCol.innerHTML = `
+        <div style="font-size: 13px; font-weight: 700; color: ${isToday ? 'var(--color-primary)' : 'var(--color-text)'};">
+          ${dayLabelsAr[i]}
+        </div>
+        <div style="font-size: 11px; color: var(--color-text-secondary); margin-top: 2px;">
+          ${colDate.getDate()} ${colDate.toLocaleDateString('ar-EG', { month: 'short' })}
         </div>
       `;
+      headersGrid.appendChild(headerCol);
 
-      let sessionsCardsContainer = document.createElement('div');
+      const sessionsCardsContainer = document.createElement('div');
       sessionsCardsContainer.className = `calendar-day-col ${isToday ? 'today-col' : ''}`;
       sessionsCardsContainer.style.cssText = `
         display: flex;
@@ -229,6 +241,7 @@ export async function renderWeeklyPlannerPage(container) {
         daySessions.forEach((sess) => {
           const cardEl = renderSessionCard(sess, {
             onDeleteSession: async (sToDelete) => {
+              if (!confirm('هل أنت متأكد من حذف هذه الجلسة المخططة؟')) return;
               const { error: delErr } = await deletePlannerSession(sToDelete.id);
               if (delErr) {
                 showToast('تعذر حذف الجلسة', 'error');
@@ -242,48 +255,11 @@ export async function renderWeeklyPlannerPage(container) {
         });
       }
 
-      gridColumnsHtml += sessionsCardsContainer.outerHTML;
+      columnsGrid.appendChild(sessionsCardsContainer);
     }
 
-    calendarCard.innerHTML = `
-      <div style="
-        display: grid;
-        grid-template-columns: repeat(7, minmax(130px, 1fr));
-        gap: var(--space-3);
-        margin-bottom: var(--space-3);
-      ">
-        ${gridHeadersHtml}
-      </div>
-
-      <div style="
-        display: grid;
-        grid-template-columns: repeat(7, minmax(130px, 1fr));
-        gap: var(--space-3);
-      ">
-        ${gridColumnsHtml}
-      </div>
-    `;
-
-    calendarCard.addEventListener('click', async (e) => {
-      const deleteBtn = e.target.closest('[data-action="delete-session"]');
-      if (deleteBtn) {
-        e.stopPropagation();
-        const sessionId = deleteBtn.dataset.sessionId;
-        if (!sessionId) return;
-
-        if (confirm('هل أنت متأكد من حذف هذه الجلسة المخططة؟')) {
-          deleteBtn.disabled = true;
-          const { error } = await deletePlannerSession(sessionId);
-          if (error) {
-            showToast('تعذر حذف الجلسة', 'error');
-          } else {
-            showToast('تم حذف الجلسة المخططة', 'info');
-            loadAndRender();
-          }
-        }
-        return;
-      }
-    });
+    calendarCard.appendChild(headersGrid);
+    calendarCard.appendChild(columnsGrid);
 
     mainWrapper.appendChild(calendarCard);
 

@@ -14,7 +14,7 @@ import { renderCourseDetailPage } from './pages/CourseDetailPage.js';
 import { renderAvailabilityPage } from './pages/AvailabilityPage.js';
 import { renderAdminPage } from './pages/AdminPage.js';
 import { renderAppShell } from './components/AppShell.js';
-import { initGlobalSessionTracker } from './utils/sessionManager.js';
+import { initGlobalSessionTracker, resetGlobalSessionTracker } from './utils/sessionManager.js';
 import { escapeHtml } from './utils/sanitize.js';
 import { icons } from './utils/icons.js';
 import {
@@ -151,6 +151,8 @@ registerRoute('/semesters/:semesterId/courses', async ({ params, container }) =>
         semesterId,
         onBack: () => navigate('/semesters'),
         onSelectCourse: (courseId) => navigate(`/semesters/${semesterId}/courses/${courseId}`),
+        onContinueCourse: (courseId, topicId) =>
+          navigate(`/semesters/${semesterId}/courses/${courseId}?topicId=${encodeURIComponent(topicId)}`),
       }),
   });
 });
@@ -398,6 +400,7 @@ async function renderRouteView() {
       onSignOut: async () => {
         isOnboardedCache = null;
         userRoleCache = null;
+        resetGlobalSessionTracker();
         await supabase.auth.signOut();
         navigate('/');
       },
@@ -476,6 +479,7 @@ async function renderRouteView() {
       onSignOut: async () => {
         isOnboardedCache = null;
         userRoleCache = null;
+        resetGlobalSessionTracker();
         await supabase.auth.signOut();
         navigate('/');
       },
@@ -569,6 +573,7 @@ supabase.auth.onAuthStateChange(async (event, session) => {
     }
   } else if (event === 'SIGNED_OUT') {
     clearAdminPage();
+    resetGlobalSessionTracker();
     isOnboardedCache = null;
     userRoleCache = null;
     window.location.hash = '#/';

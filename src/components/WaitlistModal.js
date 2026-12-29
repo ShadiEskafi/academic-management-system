@@ -65,6 +65,10 @@ export function openWaitlistModal({ initialEmail = '' } = {}) {
   }
   window.addEventListener('keydown', handleKeyDown);
 
+  modalRoot.addEventListener('click', (e) => {
+    if (e.target === modalRoot) closeModal();
+  });
+
   function render() {
     if (state === 'input') {
       modalRoot.innerHTML = `
@@ -211,10 +215,6 @@ export function openWaitlistModal({ initialEmail = '' } = {}) {
       // أحداث الإدخال والإرسال
       const closeBtn = modalRoot.querySelector('.waitlist-close-btn');
       if (closeBtn) closeBtn.addEventListener('click', closeModal);
-
-      modalRoot.addEventListener('click', (e) => {
-        if (e.target === modalRoot) closeModal();
-      });
 
       const switchToActivationBtn = modalRoot.querySelector('#btn-switch-to-activation');
       if (switchToActivationBtn) {
@@ -385,7 +385,11 @@ export function openWaitlistModal({ initialEmail = '' } = {}) {
                   <div class="vip-banner-icon">${icons.sparkles(22)}</div>
                   <div class="vip-banner-content">
                     <div class="vip-banner-title">تم اعتماد مقعدك رسمياً وفورياً! 🎉</div>
-                    <div class="vip-banner-desc">أهلاً بك كعضو في <strong>${escapeHtml(ticketData.community_name || 'Island Heaven')}</strong>. تم تخطي طابور الانتظار وبإمكانك الآن تفعيل حسابك والبدء في استخدام مِحْوَر فوراً!</div>
+                    <div class="vip-banner-desc">${
+                      ticketData.community_name
+                        ? `أهلاً بك كعضو في <strong>${escapeHtml(ticketData.community_name)}</strong>. تم تخطي طابور الانتظار وبإمكانك الآن تفعيل حسابك والبدء في استخدام مِحْوَر فوراً!`
+                        : `تم اعتماد مقعدك في الدفعة الأولى. بإمكانك الآن تفعيل حسابك والبدء في استخدام مِحْوَر فوراً!`
+                    }</div>
                   </div>
                 </div>
               `
@@ -445,10 +449,6 @@ export function openWaitlistModal({ initialEmail = '' } = {}) {
           openActivationModal({ initialEmail: emailVal });
         });
       }
-
-      modalRoot.addEventListener('click', (e) => {
-        if (e.target === modalRoot) closeModal();
-      });
 
       // رسم التذكرة في Canvas
       drawTicketCanvas(modalRoot.querySelector('#ticket-canvas'), {
