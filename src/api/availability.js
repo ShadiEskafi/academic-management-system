@@ -48,12 +48,14 @@ export function hasSlotOverlap(newStart, newEnd, existingSlots, excludeSlotId = 
   });
 }
 
-export async function fetchAvailability() {
-  const { data: userData, error: userError } = await supabase.auth.getUser();
-  const userId = userData?.user?.id;
-
-  if (userError || !userId) {
-    return { slots: [], error: userError || new Error('المستخدم غير مسجل الدخول.') };
+export async function fetchAvailability(explicitUserId = null) {
+  let userId = explicitUserId;
+  if (!userId) {
+    const { data: userData, error: userError } = await supabase.auth.getUser();
+    userId = userData?.user?.id;
+    if (userError || !userId) {
+      return { slots: [], error: userError || new Error('المستخدم غير مسجل الدخول.') };
+    }
   }
 
   const { data, error } = await supabase
@@ -77,12 +79,14 @@ export async function fetchAvailability() {
   return { slots: sorted, error: null };
 }
 
-export async function createAvailabilitySlot({ dayOfWeek, startTime, endTime }) {
-  const { data: userData, error: userError } = await supabase.auth.getUser();
-  const userId = userData?.user?.id;
-
-  if (userError || !userId) {
-    return { slot: null, error: userError || new Error('المستخدم غير مسجل الدخول.') };
+export async function createAvailabilitySlot({ dayOfWeek, startTime, endTime }, explicitUserId = null) {
+  let userId = explicitUserId;
+  if (!userId) {
+    const { data: userData, error: userError } = await supabase.auth.getUser();
+    userId = userData?.user?.id;
+    if (userError || !userId) {
+      return { slot: null, error: userError || new Error('المستخدم غير مسجل الدخول.') };
+    }
   }
 
   const startMin = timeToMinutes(startTime);
@@ -93,7 +97,7 @@ export async function createAvailabilitySlot({ dayOfWeek, startTime, endTime }) 
   }
 
   // جلب الفترات الحالية لنفس اليوم لفحص التداخل
-  const { slots: daySlots, error: fetchErr } = await fetchAvailability();
+  const { slots: daySlots, error: fetchErr } = await fetchAvailability(userId);
   if (fetchErr) return { slot: null, error: fetchErr };
 
   const currentDaySlots = daySlots.filter((s) => s.day_of_week === dayOfWeek);
@@ -121,7 +125,7 @@ export async function createAvailabilitySlot({ dayOfWeek, startTime, endTime }) 
   return { slot: data || null, error };
 }
 
-export async function updateAvailabilitySlot(slotId, { dayOfWeek, startTime, endTime }) {
+export async function updateAvailabilitySlot(slotId, { dayOfWeek, startTime, endTime }, explicitUserId = null) {
   const startMin = timeToMinutes(startTime);
   const endMin = timeToMinutes(endTime);
 
@@ -129,7 +133,7 @@ export async function updateAvailabilitySlot(slotId, { dayOfWeek, startTime, end
     return { slot: null, error: new Error('وقت نهاية الفترة يجب أن يكون بعد وقت البداية.') };
   }
 
-  const { slots: daySlots, error: fetchErr } = await fetchAvailability();
+  const { slots: daySlots, error: fetchErr } = await fetchAvailability(explicitUserId);
   if (fetchErr) return { slot: null, error: fetchErr };
 
   const currentDaySlots = daySlots.filter((s) => s.day_of_week === dayOfWeek);

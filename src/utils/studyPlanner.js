@@ -2,7 +2,7 @@
 // محرك خوارزمية التخطيط والجدولة الذكية (Smart Weekly Study Planning Engine)
 // يستند إلى وثيقة Phase 06.5 - حاسبة الأولويات الخماسية الموزونة والتوزيع الدائري بـ pure JS
 
-import { calculateSlotDurationMinutes, timeToMinutes } from '../api/availability.js';
+import { timeToMinutes } from '../api/availability.js';
 
 export const DAYS_INDEX = {
   sunday: 0,
@@ -335,7 +335,7 @@ export function generateWeeklyPlanAlgorithm({
       generatedPlannedSessions.push({
         course_id: selectedCourse.id,
         courseTitle: selectedCourse.title,
-        courseColor: selectedCourse.color || '#6366f1',
+        courseColor: selectedCourse.color || '#F5A622',
         topic_id: targetTopic.id,
         topicTitle: targetTopic.title || 'مذاكرة وتغطية المادة',
         scheduled_start: scheduledStart.toISOString(),

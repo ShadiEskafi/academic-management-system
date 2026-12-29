@@ -1,0 +1,216 @@
+@import "tailwindcss";
+
+/* ═══════════════════════════════════════════════════════════
+   مِحْوَر | Mihwar Design System V2 — Unified Brand Tokens
+   Dark (Default) & Warm Academic Light Mode
+   ═══════════════════════════════════════════════════════════ */
+
+:root,
+html[data-theme="dark"] {
+  --bg-canvas: #14151F;
+  --bg-surface: #1B1D28;
+  --bg-elevated: #222533;
+  --bg-subtle: #252838;
+
+  --brand-amber: #F5A622;
+  --brand-amber-hover: #FFAF38;
+  --brand-amber-pressed: #E09615;
+  --brand-amber-soft: rgba(245, 166, 34, 0.12);
+
+  --brand-coral: #FF6B5E;
+  --brand-coral-hover: #FF7F74;
+  --brand-coral-soft: rgba(255, 107, 94, 0.14);
+
+  --brand-emerald: #10B981;
+  --brand-emerald-soft: rgba(16, 185, 129, 0.12);
+
+  --brand-info: #3B82F6;
+  --brand-info-soft: rgba(59, 130, 246, 0.12);
+
+  --brand-danger: #EF4444;
+  --brand-danger-soft: rgba(239, 68, 68, 0.12);
+
+  --text-primary: #FAF7F2;
+  --text-secondary: rgba(250, 247, 242, 0.68);
+  --text-tertiary: rgba(250, 247, 242, 0.48);
+  --text-on-amber: #14151F;
+
+  --border-subtle: rgba(250, 247, 242, 0.06);
+  --border-default: rgba(250, 247, 242, 0.10);
+  --border-strong: rgba(250, 247, 242, 0.18);
+  --border-amber: rgba(245, 166, 34, 0.35);
+
+  --glass-bg: rgba(27, 29, 40, 0.78);
+  --shadow-soft: 0 4px 24px rgba(0, 0, 0, 0.35);
+  --shadow-elevated: 0 20px 50px rgba(0, 0, 0, 0.55);
+
+  color-scheme: dark;
+}
+
+html[data-theme="light"] {
+  --bg-canvas: #F8F6F1;
+  --bg-surface: #FFFFFF;
+  --bg-elevated: #F2EFE9;
+  --bg-subtle: #EAE5DC;
+
+  --brand-amber: #D97706;
+  --brand-amber-hover: #B45309;
+  --brand-amber-pressed: #92400E;
+  --brand-amber-soft: rgba(217, 119, 6, 0.12);
+
+  --brand-coral: #DC2626;
+  --brand-coral-hover: #B91C1C;
+  --brand-coral-soft: rgba(220, 38, 38, 0.10);
+
+  --brand-emerald: #059669;
+  --brand-emerald-soft: rgba(5, 150, 105, 0.10);
+
+  --brand-info: #2563EB;
+  --brand-info-soft: rgba(37, 99, 235, 0.10);
+
+  --brand-danger: #DC2626;
+  --brand-danger-soft: rgba(220, 38, 38, 0.10);
+
+  --text-primary: #14151F;
+  --text-secondary: #4B4E5F;
+  --text-tertiary: #6B6F82;
+  --text-on-amber: #FFFFFF;
+
+  --border-subtle: rgba(20, 21, 31, 0.06);
+  --border-default: rgba(20, 21, 31, 0.11);
+  --border-strong: rgba(20, 21, 31, 0.20);
+  --border-amber: rgba(217, 119, 6, 0.35);
+
+  --glass-bg: rgba(248, 246, 241, 0.85);
+  --shadow-soft: 0 4px 20px rgba(20, 21, 31, 0.07);
+  --shadow-elevated: 0 18px 44px rgba(20, 21, 31, 0.14);
+
+  color-scheme: light;
+}
+
+@theme inline {
+  --font-sans: "IBM Plex Sans Arabic", "Inter", system-ui, sans-serif;
+  --font-latin: "Inter", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  --color-canvas: var(--bg-canvas);
+  --color-surface: var(--bg-surface);
+  --color-elevated: var(--bg-elevated);
+  --color-subtle: var(--bg-subtle);
+
+  --color-amber: var(--brand-amber);
+  --color-amber-hover: var(--brand-amber-hover);
+  --color-amber-pressed: var(--brand-amber-pressed);
+  --color-amber-soft: var(--brand-amber-soft);
+
+  --color-coral: var(--brand-coral);
+  --color-coral-hover: var(--brand-coral-hover);
+  --color-coral-soft: var(--brand-coral-soft);
+
+  --color-emerald: var(--brand-emerald);
+  --color-emerald-soft: var(--brand-emerald-soft);
+
+  --color-info: var(--brand-info);
+  --color-info-soft: var(--brand-info-soft);
+
+  --color-danger: var(--brand-danger);
+  --color-danger-soft: var(--brand-danger-soft);
+
+  --color-fg: var(--text-primary);
+  --color-fg-secondary: var(--text-secondary);
+  --color-fg-tertiary: var(--text-tertiary);
+  --color-on-amber: var(--text-on-amber);
+
+  --color-line-subtle: var(--border-subtle);
+  --color-line: var(--border-default);
+  --color-line-strong: var(--border-strong);
+  --color-line-amber: var(--border-amber);
+}
+
+@layer base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    margin: 0;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    line-height: 1.65;
+    font-synthesis: none;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    min-height: 100vh;
+  }
+
+  input,
+  select,
+  textarea,
+  button {
+    font-family: inherit;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--brand-amber);
+    outline-offset: 2px;
+  }
+
+  .bidi-plaintext {
+    unicode-bidi: isolate;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@keyframes mihwar-highlight-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(245, 166, 34, 0.55);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(245, 166, 34, 0.16);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(245, 166, 34, 0);
+  }
+}
+
+.highlight-current-position {
+  animation: mihwar-highlight-pulse 1.1s ease-out 2;
+}
+
+@keyframes mihwar-live-pulse {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.88);
+  }
+}
+
+.mihwar-live-dot {
+  animation: mihwar-live-pulse 1.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

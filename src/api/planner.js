@@ -13,9 +13,14 @@ import {
 /**
  * جلب جميع مدخلات خوارزمية التخطيط الأسبوعي بطلب شبكة مجمع O(1)
  */
-export async function fetchPlannerData(weekStartDateInput = new Date()) {
-  const { data: authData, error: authErr } = await supabase.auth.getUser();
-  const userId = authData?.user?.id;
+export async function fetchPlannerData(weekStartDateInput = new Date(), explicitUserId = null) {
+  let userId = explicitUserId;
+  let authErr = null;
+  if (!userId) {
+    const { data: authData, error } = await supabase.auth.getUser();
+    authErr = error;
+    userId = authData?.user?.id;
+  }
 
   if (authErr || !userId) {
     return {
@@ -73,7 +78,7 @@ export async function fetchPlannerData(weekStartDateInput = new Date()) {
       sessionsResult,
     ] = await Promise.all([
       fetchCoursesBySemester(semesterId),
-      fetchAvailability(),
+      fetchAvailability(userId),
       supabase
         .from('assignments')
         .select('*, courses!inner(semester_id, title)')
@@ -136,9 +141,19 @@ export async function fetchPlannerData(weekStartDateInput = new Date()) {
 /**
  * حفظ أو تحديث الخطة الأسبوعية والجلسات المخططة بسلامة ناتجة (Idempotence)
  */
-export async function saveWeeklyPlan({ weekStartDateInput = new Date(), planningMode = 'automatic', sessions = [] }) {
-  const { data: authData, error: authErr } = await supabase.auth.getUser();
-  const userId = authData?.user?.id;
+export async function saveWeeklyPlan({
+  weekStartDateInput = new Date(),
+  planningMode = 'automatic',
+  sessions = [],
+  userId: explicitUserId = null,
+}) {
+  let userId = explicitUserId;
+  let authErr = null;
+  if (!userId) {
+    const { data: authData, error } = await supabase.auth.getUser();
+    authErr = error;
+    userId = authData?.user?.id;
+  }
 
   if (authErr || !userId) {
     return { plan: null, error: authErr || new Error('المستخدم غير مسجل الدخول') };
@@ -278,9 +293,15 @@ export async function createManualPlannerSession({
   scheduledStart,
   scheduledEnd,
   notes = '',
+  userId: explicitUserId = null,
 }) {
-  const { data: authData, error: authErr } = await supabase.auth.getUser();
-  const userId = authData?.user?.id;
+  let userId = explicitUserId;
+  let authErr = null;
+  if (!userId) {
+    const { data: authData, error } = await supabase.auth.getUser();
+    authErr = error;
+    userId = authData?.user?.id;
+  }
 
   if (authErr || !userId) {
     return { session: null, error: authErr || new Error('المستخدم غير مسجل الدخول') };

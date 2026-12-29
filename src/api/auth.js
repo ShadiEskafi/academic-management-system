@@ -1,28 +1,16 @@
 // src/api/auth.js
-// عمليات Auth فقط — بيرجع بيانات أو Error، بدون أي لمسة للـ DOM أو الـ state.
-// الـ caller (من src/pages/) هو المسؤول يحدّث الـ store بالنتيجة.
+// عمليات Auth فقط — بدون أي لمسة للـ DOM أو الـ state.
 
 import { supabase } from './supabaseClient.js';
 
 export async function signUp(email, password) {
   const { data, error } = await supabase.auth.signUp({ email, password });
-  return { user: data?.user ?? null, error };
+  return { user: data?.user ?? null, session: data?.session ?? null, error };
 }
 
 export async function signIn(email, password) {
   const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-  return { user: data?.user ?? null, error };
-}
-
-export async function signInWithGoogle() {
-  const { data, error } = await supabase.auth.signInWithOAuth({
-    provider: 'google',
-    options: {
-      redirectTo: window.location.origin,
-    },
-  });
-  if (error) throw error;
-  return data;
+  return { user: data?.user ?? null, session: data?.session ?? null, error };
 }
 
 export async function signOut() {
@@ -35,19 +23,23 @@ export async function getCurrentUser() {
   return { user: data?.user ?? null, error };
 }
 
-/**
- * يشترك بمستمع Supabase الأصلي لحالة الجلسة (onAuthStateChange).
- * هذا بديل getSession() المباشرة — هو اللي بيتأكد فعليًا من صلاحية الجلسة
- * (تسجيل دخول/خروج، انتهاء/تجديد Token، تعطيل المستخدم) بدل قراءة عمياء
- * من localStorage. الـ callback بيستدعى فورًا مرة أولى بالحالة الحالية،
- * وبعدها أي مرة تتغير الجلسة فعليًا.
- *
- * @param {(session: import('@supabase/supabase-js').Session | null) => void} callback
- * @returns {() => void} unsubscribe
- */
+export async function requestPasswordReset(email) {
+  const { data, error } = await supabase.auth.resetPasswordForEmail(email, {
+    redirectTo: `${window.location.origin}/reset-password`,
+  });
+  return { data, error };
+}
+
+export async function updateUserPassword(newPassword) {
+  const { data, error } = await supabase.auth.updateUser({ password: newPassword });
+  return { user: data?.user ?? null, error };
+}
+
 export function onAuthStateChange(callback) {
-  const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-    callback(session);
+  const {
+    data: { subscription },
+  } = supabase.auth.onAuthStateChange((event, session) => {
+    callback(event, session);
   });
   return () => subscription.unsubscribe();
 }
