@@ -68,8 +68,6 @@ export async function createTopic({ courseId, parentId = null, title }) {
   // إذا كان Topic فرعيًا، نتأكد أن الـ Parent:
   // 1. تابع لنفس المستخدم
   // 2. تابع لنفس الـ Course
-  let parent = null;
-
   if (parentId) {
     const { data: parentData, error: parentError } = await supabase
       .from("topics")
@@ -91,8 +89,6 @@ export async function createTopic({ courseId, parentId = null, title }) {
         error: new Error("لا يمكن إضافة Topic تحت Parent من مساق آخر."),
       };
     }
-
-    parent = parentData;
   }
 
   // جلب آخر Order لنفس الـ Siblings

@@ -10,9 +10,14 @@ import { getActiveStudySession } from './studySessions.js';
 /**
  * جلب جميع بيانات وإحصائيات لوحة التحكم في طلب مجمع موحد O(1)
  */
-export async function fetchDashboardData() {
-  const { data: authData, error: authErr } = await supabase.auth.getUser();
-  const userId = authData?.user?.id;
+export async function fetchDashboardData(explicitUserId = null) {
+  let userId = explicitUserId;
+  let authErr = null;
+  if (!userId) {
+    const { data: authData, error } = await supabase.auth.getUser();
+    authErr = error;
+    userId = authData?.user?.id;
+  }
 
   if (authErr || !userId) {
     return {
@@ -101,7 +106,7 @@ export async function fetchDashboardData() {
         .select('*, courses!inner(semester_id, title)')
         .eq('courses.semester_id', semesterId)
         .order('exam_date', { ascending: true, nullsFirst: false }),
-      fetchAvailability(),
+      fetchAvailability(userId),
     ]);
 
     const courses = coursesResult.courses || [];
