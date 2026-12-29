@@ -1,6 +1,7 @@
 import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Clock, Plus, Edit3, Trash2, AlertTriangle, Check } from 'lucide-react';
+import { Clock, CalendarClock, Plus, Edit3, Trash2, AlertTriangle, Check } from 'lucide-react';
 import {
   DAYS_OF_WEEK,
   fetchAvailability,
@@ -22,11 +23,20 @@ import { Modal } from '../components/ui/Modal.jsx';
 import { ConfirmModal } from '../components/ui/ConfirmModal.jsx';
 import { PageSkeleton } from '../components/ui/Skeleton.jsx';
 import { ErrorState } from '../components/ui/ErrorState.jsx';
+import { ClassTimetableTab } from '../features/timetable/ClassTimetableTab.jsx';
+import { cn } from '../utils/cn.js';
 
 export default function AvailabilityPage() {
   const { user } = useAuth();
   const { showToast } = useToast();
   const qc = useQueryClient();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeTab = searchParams.get('tab') === 'classes' ? 'classes' : 'availability';
+
+  const setActiveTab = (tab) => {
+    if (tab === 'classes') setSearchParams({ tab: 'classes' }, { replace: true });
+    else setSearchParams({}, { replace: true });
+  };
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState(null);
@@ -122,21 +132,60 @@ export default function AvailabilityPage() {
       <header className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="flex items-center gap-2.5 text-2xl font-extrabold text-fg">
-            <Clock size={25} className="text-amber" />
-            <span>أوقات التفرغ الأسبوعية</span>
+            {activeTab === 'classes' ? (
+              <CalendarClock size={25} className="text-amber" />
+            ) : (
+              <Clock size={25} className="text-amber" />
+            )}
+            <span>{activeTab === 'classes' ? 'جدول المحاضرات الثابت' : 'أوقات التفرغ الأسبوعية'}</span>
           </h1>
           <p className="mt-1 text-sm text-fg-secondary">
-            حدد فترات الساعات المتاحة لمذاكرتك خلال الأسبوع ليوزّع المحرك خطتك بدون أي تعارض.
+            {activeTab === 'classes'
+              ? 'أضف محاضراتك الأسبوعية الثابتة لاستبعادها تلقائياً من المخطط واستنتاج فترات تفرغك.'
+              : 'حدد فترات الساعات المتاحة لمذاكرتك خلال الأسبوع ليوزّع المحرك خطتك بدون أي تعارض.'}
           </p>
         </div>
 
-        <Button onClick={() => openAdd('sunday')}>
-          <Plus size={16} />
-          <span>إضافة فترة تفرغ</span>
-        </Button>
+        {activeTab === 'availability' && (
+          <Button onClick={() => openAdd('sunday')}>
+            <Plus size={16} />
+            <span>إضافة فترة تفرغ</span>
+          </Button>
+        )}
       </header>
 
-      <Card className="flex flex-wrap items-center justify-between gap-4 p-5 border-line-amber bg-amber-soft/30">
+      <div className="flex flex-wrap gap-1 border-b border-line" role="tablist">
+        {[
+          { key: 'availability', label: 'أوقات التفرغ للمذاكرة', icon: Clock },
+          { key: 'classes', label: 'جدول المحاضرات الثابت', icon: CalendarClock },
+        ].map(({ key, label, icon: Icon }) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === key}
+            onClick={() => setActiveTab(key)}
+            className={cn(
+              'inline-flex items-center gap-2 border-b-2 px-4 py-2.5 text-sm font-semibold transition-colors cursor-pointer',
+              activeTab === key
+                ? 'border-amber text-amber'
+                : 'border-transparent text-fg-secondary hover:text-fg'
+            )}
+          >
+            <Icon size={16} />
+            <span>{label}</span>
+          </button>
+        ))}
+      </div>
+
+      {activeTab === 'classes' ? (
+        <ClassTimetableTab
+          existingAvailability={slots}
+          onSwitchToAvailability={() => setActiveTab('availability')}
+        />
+      ) : (
+        <>
+          <Card className="flex flex-wrap items-center justify-between gap-4 p-5 border-line-amber bg-amber-soft/30">
         <div className="flex items-center gap-4">
           <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-amber-soft text-amber">
             <Clock size={22} />
@@ -233,6 +282,8 @@ export default function AvailabilityPage() {
           );
         })}
       </div>
+        </>
+      )}
 
       {/* Add / Edit Slot Modal */}
       <Modal

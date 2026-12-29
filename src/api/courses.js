@@ -20,7 +20,8 @@ export async function fetchCoursesBySemester(semesterId) {
         title,
         status,
         parent_id,
-        "order"
+        "order",
+        checkpoint_label
       )
     `,
     )
@@ -68,8 +69,8 @@ export async function fetchCoursesBySemester(semesterId) {
     // --------------------------------------------------
 
     let topicId = course.current_position_topic_id || null;
-
     let topicTitle = null;
+    let topicCheckpoint = null;
 
     // إذا كان هناك Current Position محفوظ في قاعدة البيانات
     // نحاول جلب عنوانه والتأكد من أنه غير مكتمل.
@@ -78,6 +79,7 @@ export async function fetchCoursesBySemester(semesterId) {
 
       if (currentTopic && currentTopic.status !== "completed") {
         topicTitle = currentTopic.title;
+        topicCheckpoint = currentTopic.checkpoint_label || null;
       } else {
         topicId = null;
       }
@@ -93,6 +95,7 @@ export async function fetchCoursesBySemester(semesterId) {
       if (firstPending) {
         topicId = firstPending.id;
         topicTitle = firstPending.title;
+        topicCheckpoint = firstPending.checkpoint_label || null;
       }
     }
 
@@ -111,6 +114,7 @@ export async function fetchCoursesBySemester(semesterId) {
 
       current_position_topic_id: topicId,
       current_position_topic_title: topicTitle,
+      current_position_checkpoint: topicCheckpoint,
 
       // Backward-compatible aliases
       currentPositionTitle: topicTitle,
@@ -120,6 +124,7 @@ export async function fetchCoursesBySemester(semesterId) {
         ? {
             id: topicId,
             title: topicTitle,
+            checkpoint_label: topicCheckpoint,
           }
         : null,
     };

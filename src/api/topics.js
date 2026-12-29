@@ -2,6 +2,7 @@
 // إدارة Topics — جلب الشجرة، تحديث الحالة والاسم، إنشاء وحذف Topics.
 
 import { supabase } from "./supabaseClient.js";
+import { sanitizeInput, sanitizeTopicResources } from "../utils/sanitize.js";
 
 export async function fetchTopicTree(courseId) {
   const { data, error } = await supabase.rpc("get_course_topic_tree", {
@@ -15,6 +16,13 @@ export async function updateTopic(topicId, updates) {
   const payload = {};
   if (updates.title !== undefined) payload.title = updates.title.trim();
   if (updates.status !== undefined) payload.status = updates.status;
+  if (updates.checkpoint_label !== undefined) {
+    const cleanCheckpoint = sanitizeInput(updates.checkpoint_label || "").slice(0, 140);
+    payload.checkpoint_label = cleanCheckpoint || null;
+  }
+  if (updates.resources !== undefined) {
+    payload.resources = sanitizeTopicResources(updates.resources);
+  }
 
   const { data, error } = await supabase
     .from("topics")

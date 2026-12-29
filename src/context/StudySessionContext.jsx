@@ -3,6 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import {
   getActiveStudySession,
   startStudySession,
+  startPlannedStudySession,
   completeStudySession,
   cancelStudySession,
 } from '../api/studySessions.js';
@@ -165,6 +166,38 @@ export function StudySessionProvider({ children }) {
     [showToast, userId]
   );
 
+  const startFromPlannedSession = useCallback(
+    async (plannedSession) => {
+      const { session, error } = await startPlannedStudySession(plannedSession, userId);
+
+      if (error) {
+        if (userId) {
+          const { session: existing } = await getActiveStudySession(userId);
+          if (existing) {
+            const now = Date.now();
+            const isStale = existing.scheduled_end
+              ? now > new Date(existing.scheduled_end).getTime()
+              : now - new Date(existing.scheduled_start).getTime() > 3 * 60 * 60 * 1000;
+            if (isStale) setStaleSession(existing);
+            else {
+              setActiveSession(existing);
+              writeStoredSession(existing);
+            }
+          }
+        }
+        showToast(error.message || 'تعذر بدء الجلسة المخططة', 'error');
+        return { session: null, error };
+      }
+
+      setActiveSession(session);
+      writeStoredSession(session);
+      showToast('تم إطلاق الجلسة من خطتك الأسبوعية', 'success');
+      invalidateAcademicQueries(session.course_id);
+      return { session, error: null };
+    },
+    [showToast, userId, invalidateAcademicQueries]
+  );
+
   const requestFinishSession = useCallback(
     ({ isTimeUp = false } = {}) => {
       if (!activeSession) return;
@@ -225,7 +258,7 @@ export function StudySessionProvider({ children }) {
   }, [staleSession, showToast, invalidateAcademicQueries]);
 
   const submitCompletion = useCallback(
-    async ({ topicStatus, notes }) => {
+    async ({ topicStatus, notes, checkpointLabel }) => {
       if (!pendingCompletion) return { error: new Error('لا توجد جلسة قيد الإنهاء') };
 
       const { session, elapsedSeconds, actualEndTime } = pendingCompletion;
@@ -237,6 +270,7 @@ export function StudySessionProvider({ children }) {
         topicId: session.topic_id,
         topicStatus,
         notes,
+        checkpointLabel,
         actualEndTime,
         elapsedSeconds,
       });
@@ -272,11 +306,11 @@ export function StudySessionProvider({ children }) {
     setPendingCompletion(null);
     writeStoredSession(null);
 
-    const { error } = await cancelStudySession(target.id);
+    const { error, restored } = await cancelStudySession(target.id);
     if (error) {
       showToast('تعذر إلغاء الجلسة من الخادم', 'error');
     } else {
-      showToast('تم إلغاء جلسة المذاكرة', 'info');
+      showToast(restored ? 'تمت إعادة الجلسة إلى جدولك الأسبوعي' : 'تم إلغاء جلسة المذاكرة', 'info');
       invalidateAcademicQueries(target.course_id);
     }
   }, [activeSession, showToast, invalidateAcademicQueries]);
@@ -290,6 +324,7 @@ export function StudySessionProvider({ children }) {
         pendingCompletion,
         lastCompletedEvent,
         startSession,
+        startFromPlannedSession,
         requestFinishSession,
         resolveStaleAsComplete,
         discardStaleSession,

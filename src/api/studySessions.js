@@ -148,6 +148,84 @@ export async function startStudySession({
   };
 }
 
+export async function startPlannedStudySession(plannedSession, explicitUserId = null) {
+  if (!plannedSession?.id) {
+    return { session: null, error: new Error('معرّف الجلسة المخططة غير صالح.') };
+  }
+
+  let userId = explicitUserId;
+  if (!userId) {
+    const { data: authData, error: authErr } = await supabase.auth.getUser();
+    if (authErr || !authData?.user) {
+      return { session: null, error: authErr || new Error('المستخدم غير مسجل دخول') };
+    }
+    userId = authData.user.id;
+  }
+
+  const { session: activeExisting } = await getActiveStudySession(userId);
+  if (activeExisting) {
+    return {
+      session: null,
+      error: new Error('لديك بالفعل جلسة مذاكرة نشطة حالياً.'),
+    };
+  }
+
+  let existingMeta = {};
+  try {
+    existingMeta = plannedSession.notes ? JSON.parse(plannedSession.notes) : {};
+  } catch {}
+
+  const origStartMs = plannedSession.scheduled_start
+    ? new Date(plannedSession.scheduled_start).getTime()
+    : 0;
+  const origEndMs = plannedSession.scheduled_end
+    ? new Date(plannedSession.scheduled_end).getTime()
+    : 0;
+  const derivedDuration =
+    origStartMs && origEndMs && origEndMs > origStartMs
+      ? Math.max(15, Math.min(240, Math.round((origEndMs - origStartMs) / 60000)))
+      : Number(existingMeta.durationMinutes) || 45;
+
+  const now = new Date();
+  const scheduledStart = now.toISOString();
+  const scheduledEnd = new Date(now.getTime() + derivedDuration * 60 * 1000).toISOString();
+
+  const updatedMeta = JSON.stringify({
+    ...existingMeta,
+    is_live: true,
+    started_from_plan: true,
+    original_scheduled_start: existingMeta.original_scheduled_start || plannedSession.scheduled_start,
+    original_scheduled_end: existingMeta.original_scheduled_end || plannedSession.scheduled_end,
+    durationMinutes: derivedDuration,
+  });
+
+  const { data, error } = await supabase
+    .from('study_sessions')
+    .update({
+      scheduled_start: scheduledStart,
+      scheduled_end: scheduledEnd,
+      notes: updatedMeta,
+      updated_at: now.toISOString(),
+    })
+    .eq('id', plannedSession.id)
+    .eq('user_id', userId)
+    .select()
+    .single();
+
+  if (error) return { session: null, error };
+
+  return {
+    session: {
+      ...data,
+      topic_id: existingMeta.topicId || null,
+      topic_title: existingMeta.topicTitle || 'موضوع عام',
+      course_title: existingMeta.courseTitle || '',
+      duration_minutes: derivedDuration,
+    },
+    error: null,
+  };
+}
+
 export async function completeStudySession({
   sessionId,
   courseId,
@@ -155,6 +233,7 @@ export async function completeStudySession({
   topicStatus,
   outcome = null,
   notes,
+  checkpointLabel = undefined,
   actualEndTime = null,
   elapsedSeconds = null,
 }) {
@@ -213,13 +292,21 @@ export async function completeStudySession({
   const insertSessionTopicPromise = (topicId && userId)
     ? supabase
         .from('session_topics')
-        .insert([{ session_id: sessionId, topic_id: topicId, user_id: userId }])
+        .upsert(
+          [{ session_id: sessionId, topic_id: topicId, user_id: userId }],
+          { onConflict: 'session_id,topic_id', ignoreDuplicates: true }
+        )
     : Promise.resolve({ error: null });
+
+  const topicUpdatePayload = { status: topicStatus };
+  if (typeof checkpointLabel === 'string' && checkpointLabel.trim().length > 0) {
+    topicUpdatePayload.checkpoint_label = checkpointLabel.trim().slice(0, 140);
+  }
 
   const updateTopicStatusPromise = topicId
     ? supabase
         .from('topics')
-        .update({ status: topicStatus })
+        .update(topicUpdatePayload)
         .eq('id', topicId)
     : Promise.resolve({ error: null });
 
@@ -268,12 +355,42 @@ export async function completeStudySession({
 }
 
 export async function cancelStudySession(sessionId) {
+  // إذا كانت الجلسة قد بدأت من جلسة مخططة، نعيدها للخطة بدلاً من حذفها
+  const { data: current } = await supabase
+    .from('study_sessions')
+    .select('notes')
+    .eq('id', sessionId)
+    .maybeSingle();
+
+  if (current?.notes) {
+    try {
+      const parsed = JSON.parse(current.notes);
+      if (parsed?.started_from_plan === true && parsed?.original_scheduled_start) {
+        const restoredMeta = JSON.stringify({
+          ...parsed,
+          is_live: false,
+          started_from_plan: false,
+        });
+        const { error: restoreErr } = await supabase
+          .from('study_sessions')
+          .update({
+            scheduled_start: parsed.original_scheduled_start,
+            scheduled_end: parsed.original_scheduled_end || null,
+            notes: restoredMeta,
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', sessionId);
+        return { error: restoreErr, restored: true };
+      }
+    } catch {}
+  }
+
   const { error } = await supabase
     .from('study_sessions')
     .delete()
     .eq('id', sessionId);
 
-  return { error };
+  return { error, restored: false };
 }
 
 export async function fetchCourseStudyStats(courseId) {

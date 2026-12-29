@@ -3,11 +3,14 @@
 
 import { supabase } from './supabaseClient.js';
 import { fetchCoursesBySemester } from './courses.js';
-import { fetchAvailability } from './availability.js';
+import { fetchAvailability, timeToMinutes } from './availability.js';
+import { fetchClassSchedules } from './classSchedules.js';
 import {
   getLocalWeekStartDate,
   formatLocalDateYMD,
   isAutoPlannedSession,
+  parseSessionNotes,
+  INDEX_TO_DAY,
 } from '../utils/studyPlanner.js';
 
 /**
@@ -43,6 +46,10 @@ export async function fetchPlannerData(weekStartDateInput = new Date(), explicit
   weekEndObj.setDate(weekEndObj.getDate() + 7);
   const weekEndIso = weekEndObj.toISOString();
 
+  const lookbackStart = new Date(baseWeekStart);
+  lookbackStart.setDate(lookbackStart.getDate() - 14);
+  const lookbackStartIso = lookbackStart.toISOString();
+
   try {
     // 1. جلب الفصل النشط حالياً
     const { data: currentSemester } = await supabase
@@ -58,6 +65,8 @@ export async function fetchPlannerData(weekStartDateInput = new Date(), explicit
         currentSemester: null,
         courses: [],
         availabilitySlots: [],
+        classSchedules: [],
+        missedCountsByCourse: {},
         exams: [],
         assignments: [],
         existingSessions: [],
@@ -68,17 +77,20 @@ export async function fetchPlannerData(weekStartDateInput = new Date(), explicit
 
     const semesterId = currentSemester.id;
 
-    // 2. إطلاق Promise.all متزامن لجلب كافة البيانات
+    // 2. إطلاق Promise.all متزامن لجلب كافة البيانات في O(1)
     const [
       coursesResult,
       availabilityResult,
+      classSchedulesResult,
       assignmentsResult,
       examsResult,
       weeklyPlanResult,
       sessionsResult,
+      recentSessionsResult,
     ] = await Promise.all([
       fetchCoursesBySemester(semesterId),
       fetchAvailability(userId),
+      fetchClassSchedules(semesterId, userId),
       supabase
         .from('assignments')
         .select('*, courses!inner(semester_id, title)')
@@ -101,20 +113,45 @@ export async function fetchPlannerData(weekStartDateInput = new Date(), explicit
         .gte('scheduled_start', baseWeekStart.toISOString())
         .lt('scheduled_start', weekEndIso)
         .order('scheduled_start', { ascending: true }),
+      supabase
+        .from('study_sessions')
+        .select('course_id, status, scheduled_end, notes')
+        .eq('user_id', userId)
+        .gte('scheduled_start', lookbackStartIso)
+        .lt('scheduled_start', baseWeekStart.toISOString()),
     ]);
 
     const courses = coursesResult.courses || [];
     const availabilitySlots = availabilityResult.slots || [];
+    const classSchedules = classSchedulesResult.schedules || [];
     const assignments = assignmentsResult.data || [];
     const exams = examsResult.data || [];
     const existingPlan = weeklyPlanResult.data || null;
     const existingSessions = sessionsResult.data || [];
+
+    const nowMs = Date.now();
+    const missedCountsByCourse = {};
+    (recentSessionsResult.data || []).forEach((s) => {
+      if (!s.course_id) return;
+      const meta = parseSessionNotes(s.notes);
+      const isPastUnfinished =
+        s.status === 'planned' &&
+        !meta.is_live &&
+        s.scheduled_end &&
+        new Date(s.scheduled_end).getTime() < nowMs;
+
+      if (s.status === 'missed' || s.status === 'skipped' || isPastUnfinished) {
+        missedCountsByCourse[s.course_id] = (missedCountsByCourse[s.course_id] || 0) + 1;
+      }
+    });
 
     return {
       userId,
       currentSemester,
       courses,
       availabilitySlots,
+      classSchedules,
+      missedCountsByCourse,
       exams,
       assignments,
       existingSessions,
@@ -129,6 +166,8 @@ export async function fetchPlannerData(weekStartDateInput = new Date(), explicit
       currentSemester: null,
       courses: [],
       availabilitySlots: [],
+      classSchedules: [],
+      missedCountsByCourse: {},
       exams: [],
       assignments: [],
       existingSessions: [],
@@ -293,6 +332,7 @@ export async function createManualPlannerSession({
   scheduledStart,
   scheduledEnd,
   notes = '',
+  semesterId = null,
   userId: explicitUserId = null,
 }) {
   let userId = explicitUserId;
@@ -307,7 +347,7 @@ export async function createManualPlannerSession({
     return { session: null, error: authErr || new Error('المستخدم غير مسجل الدخول') };
   }
 
-  // فحص التعارض الزمني (BR-8): StartA < EndB && EndA > StartB
+  // فحص التعارض الزمني مع الجلسات الأخرى (BR-8)
   const { data: overlapping, error: overlapErr } = await supabase
     .from('study_sessions')
     .select('id')
@@ -325,6 +365,31 @@ export async function createManualPlannerSession({
       session: null,
       error: new Error('تتعارض هذه الجلسة مع جلسة أخرى مسجلة في نفس الوقت.'),
     };
+  }
+
+  // فحص التعارض مع جدول المحاضرات الثابت لنفس اليوم
+  if (semesterId) {
+    const startObj = new Date(scheduledStart);
+    const endObj = new Date(scheduledEnd);
+    const dayKey = INDEX_TO_DAY[startObj.getDay()];
+    const startMins = startObj.getHours() * 60 + startObj.getMinutes();
+    const endMins = endObj.getHours() * 60 + endObj.getMinutes();
+
+    const { schedules } = await fetchClassSchedules(semesterId, userId);
+    const conflictingClass = (schedules || []).find((cls) => {
+      if (cls.day_of_week !== dayKey) return false;
+      const clsStart = timeToMinutes(cls.start_time);
+      const clsEnd = timeToMinutes(cls.end_time);
+      return startMins < clsEnd && endMins > clsStart;
+    });
+
+    if (conflictingClass) {
+      const clsTitle = conflictingClass.courses?.title || 'محاضرة ثابتة';
+      return {
+        session: null,
+        error: new Error(`تتعارض هذه الجلسة مع موعد ${clsTitle} في جدول المحاضرات الثابت.`),
+      };
+    }
   }
 
   const sessionMetadata = JSON.stringify({
@@ -372,4 +437,21 @@ export async function deletePlannerSession(sessionId) {
     .eq('id', sessionId);
 
   return { error };
+}
+
+/**
+ * وسم جلسة مخططة فائتة كـ 'missed' ليحتسبها محرك الأولويات في تدارك التفويت
+ */
+export async function markPlannerSessionMissed(sessionId) {
+  const { data, error } = await supabase
+    .from('study_sessions')
+    .update({
+      status: 'missed',
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', sessionId)
+    .select()
+    .single();
+
+  return { session: data || null, error };
 }
