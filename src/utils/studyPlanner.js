@@ -153,6 +153,42 @@ export function minutesToTimeStr(mins) {
 }
 
 /**
+ * تنسيق التاريخ بصيغة YYYY-MM-DD بالتوقيت المحلي دون انزياح UTC
+ */
+export function formatLocalDateYMD(dateInput = new Date()) {
+  const d = new Date(dateInput);
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+/**
+ * قراءة metadata المخزنة داخل حقل notes بشكل آمن
+ */
+export function parseSessionNotes(notes) {
+  if (!notes) return {};
+  if (typeof notes === 'object') return notes;
+  try {
+    const parsed = JSON.parse(notes);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * تمييز الجلسات المولّدة تلقائياً من محرك التخطيط (لاستبدالها عند إعادة التوليد)
+ * مع حماية الجلسات المكتملة واليدوية والحية
+ */
+export function isAutoPlannedSession(session) {
+  if (!session || session.status !== 'planned') return false;
+  const parsed = parseSessionNotes(session.notes);
+  if (parsed.is_live === true || parsed.is_manual === true) return false;
+  return true;
+}
+
+/**
  * حساب تاريخ بداية الأسبوع (الأحد) بالتوقيت المحلي الصريح
  */
 export function getLocalWeekStartDate(dateInput = new Date()) {
@@ -212,14 +248,16 @@ export function generateWeeklyPlanAlgorithm({
   // 3. تتبع السقف اليومي للجلسات للمادة الواحدة (Daily Cap = 2)
   const dailyCourseCounts = {}; // { 'sunday_courseId': count }
 
-  // 4. تجميع الجلسات الموجودة مسبقاً (سواء مكتملة، جزئية، أو مخططة) كحاجز زمني لمنع التداخل (BR-8)
   // 4. الحفاظ على الجلسات المكتملة أو الجزئية السابقة وعدم إهدارها
   const preservedSessions = (existingSessions || []).filter(
     (s) => s.status === 'completed' || s.status === 'partially_completed'
   );
 
-  // 5. تجميع الجلسات الموجودة مسبقاً (سواء مكتملة، جزئية، أو مخططة) كحاجز زمني لمنع التداخل (BR-8)
-  const occupiedIntervals = (existingSessions || []).map((s) => {
+  // 5. اعتبار الجلسات غير التلقائية فقط (مكتملة، جزئية، يدوية، حية) كحاجز زمني لمنع التداخل (BR-8)
+  // حتى تتمكن إعادة التوليد من استبدال الجلسات التلقائية القديمة دون إرجاع 0 جلسات
+  const occupiedIntervals = (existingSessions || [])
+    .filter((s) => !isAutoPlannedSession(s))
+    .map((s) => {
     const sStart = new Date(s.scheduled_start);
     const sEnd = s.scheduled_end
       ? new Date(s.scheduled_end)

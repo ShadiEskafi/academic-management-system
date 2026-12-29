@@ -70,7 +70,7 @@ export function renderAssignmentFormModal({
             <input
               type="date"
               name="dueDate"
-              value="${initialData?.date || ''}"
+              value="${initialData?.due_date || initialData?.date || ''}"
             />
           </div>
 

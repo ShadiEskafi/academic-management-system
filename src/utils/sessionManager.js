@@ -186,19 +186,31 @@ function handleStaleSession(session) {
   renderStaleSessionModal({
     session,
     onResolve: () => {
-      // توثيق كمنجزة بالمدة المستهدفة المحددة مسبقاً
+      // توثيق كمنجزة بالمدة المستهدفة المحددة مسبقاً دون احتساب ساعات وهمية بعد انقطاع طويل
+      const startMs = new Date(session.scheduled_start).getTime();
       const durationMinutes = session.duration_minutes || 45;
+      const cappedEndMs = session.scheduled_end
+        ? new Date(session.scheduled_end).getTime()
+        : startMs + durationMinutes * 60 * 1000;
+      const cappedElapsedSeconds = Math.max(60, Math.floor((cappedEndMs - startMs) / 1000));
+      const cappedEndIso = new Date(cappedEndMs).toISOString();
+      const displayMinutes = Math.max(1, Math.round(cappedElapsedSeconds / 60));
+
       renderQuickUpdateModal({
         topicTitle: session.topic_title,
-        formattedDuration: `${durationMinutes} دقيقة`,
+        formattedDuration: `${displayMinutes} دقيقة`,
+        actualEndTime: cappedEndIso,
+        elapsedSeconds: cappedElapsedSeconds,
         isTimeUp: true,
-        onSave: async ({ topicStatus, notes }) => {
+        onSave: async ({ topicStatus, notes, actualEndTime: savedEndTime, elapsedSeconds: savedElapsed }) => {
           const { nextTopicId, error } = await completeStudySession({
             sessionId: session.id,
             courseId: session.course_id,
             topicId: session.topic_id,
             topicStatus,
             notes,
+            actualEndTime: savedEndTime || cappedEndIso,
+            elapsedSeconds: savedElapsed !== undefined ? savedElapsed : cappedElapsedSeconds,
           });
 
           if (error) {
@@ -317,6 +329,16 @@ export function isSessionActive() {
 
 export function getActiveSession() {
   return currentSession || getStoredActiveSession();
+}
+
+export function resetGlobalSessionTracker() {
+  if (removeBarFn) {
+    removeBarFn();
+    removeBarFn = null;
+  }
+  currentSession = null;
+  clearStoredActiveSession();
+  notifyListeners({ event: 'cancelled', session: null });
 }
 
 export function subscribeToSession(callback) {

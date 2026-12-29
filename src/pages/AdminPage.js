@@ -13,7 +13,7 @@ import {
   deleteInviteCode,
 } from '../api/admin.js';
 import { icons } from '../utils/icons.js';
-import { escapeHtml } from '../utils/sanitize.js';
+import { escapeHtml, sanitizeCsvCell } from '../utils/sanitize.js';
 import { getTheme, toggleTheme } from '../utils/theme.js';
 
 /**
@@ -41,6 +41,8 @@ function formatDate(dateString) {
 function renderStatusBadge(status) {
   const s = String(status || 'pending').toLowerCase();
   switch (s) {
+    case 'activated':
+      return `<span class="admin-badge admin-badge-success">${icons.shieldCheck(12)} تم التفعيل</span>`;
     case 'approved':
       return `<span class="admin-badge admin-badge-success">${icons.check(12)} تم القبول</span>`;
     case 'contacted':
@@ -65,17 +67,17 @@ function exportWaitlistToCSV(items) {
 
   const headers = ['رقم المقعد', 'الاسم', 'البريد الإلكتروني', 'الجامعة', 'التخصص', 'الحالة', 'تاريخ التسجيل'];
   const rows = items.map((item) => [
-    item.seat_number ?? '',
-    `"${(item.name || '').replace(/"/g, '""')}"`,
-    `"${(item.email || '').replace(/"/g, '""')}"`,
-    `"${(item.university || '').replace(/"/g, '""')}"`,
-    `"${(item.major || '').replace(/"/g, '""')}"`,
-    item.status || 'pending',
-    item.created_at || '',
+    sanitizeCsvCell(item.seat_number ?? ''),
+    sanitizeCsvCell(item.name || ''),
+    sanitizeCsvCell(item.email || ''),
+    sanitizeCsvCell(item.university || ''),
+    sanitizeCsvCell(item.major || ''),
+    sanitizeCsvCell(item.status || 'pending'),
+    sanitizeCsvCell(item.created_at || ''),
   ]);
 
   // إضافة علامة UTF-8 BOM في بداية الملف
-  const csvContent = '\uFEFF' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\r\n');
+  const csvContent = '\uFEFF' + [headers.map(sanitizeCsvCell).join(','), ...rows.map((r) => r.join(','))].join('\r\n');
   const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
@@ -96,7 +98,7 @@ export async function renderAdminPage(container, { user, onSignOut, onGoToStuden
     totalWaitlist: 0,
     totalProfiles: 0,
     studentsCount: 0,
-    statusCounts: { pending: 0, approved: 0, contacted: 0, archived: 0 },
+    statusCounts: { pending: 0, approved: 0, activated: 0, contacted: 0, archived: 0 },
     conversionRate: '0.0',
     uniMap: {},
     majorMap: {},
@@ -291,7 +293,7 @@ export async function renderAdminPage(container, { user, onSignOut, onGoToStuden
     const totalProfiles = profiles.length;
     const studentsCount = profiles.filter((p) => p.role === 'student').length;
 
-    const statusCounts = { pending: 0, approved: 0, contacted: 0, archived: 0 };
+    const statusCounts = { pending: 0, approved: 0, activated: 0, contacted: 0, archived: 0 };
     const uniMap = {};
     const majorMap = {};
 
@@ -302,7 +304,7 @@ export async function renderAdminPage(container, { user, onSignOut, onGoToStuden
       if (item.major) majorMap[item.major] = (majorMap[item.major] || 0) + 1;
     });
 
-    const approvedCount = statusCounts.approved || 0;
+    const approvedCount = (statusCounts.approved || 0) + (statusCounts.activated || 0);
     const conversionRate = totalWaitlist > 0 ? ((approvedCount / totalWaitlist) * 100).toFixed(1) : '0.0';
 
     const totalCodes = inviteCodes.length;
@@ -379,17 +381,15 @@ export async function renderAdminPage(container, { user, onSignOut, onGoToStuden
         </div>
         <div class="admin-kpi-value">${metrics.conversionRate}%</div>
         <div class="admin-kpi-footer">
-          <span>${metrics.statusCounts.approved || 0} طلب تم قبوله رسميًا</span>
+          <span>${(metrics.statusCounts.approved || 0) + (metrics.statusCounts.activated || 0)} طلب مقبول/مفعّل (${metrics.statusCounts.activated || 0} مفعّل)</span>
         </div>
       </div>
     `;
   }
 
-  /**
-   * رسم تبويب قائمة الانتظار
-   */
-  function renderWaitlistTab() {
-    const filtered = waitlist.filter((item) => {
+  function getFilteredWaitlist() {
+    const q = searchQuery.trim().toLowerCase();
+    return waitlist.filter((item) => {
       const matchesStatus =
         statusFilter === 'all' || (item.status || 'pending').toLowerCase() === statusFilter;
 
@@ -403,8 +403,7 @@ export async function renderAdminPage(container, { user, onSignOut, onGoToStuden
 
       if (!matchesCode) return false;
 
-      if (!searchQuery) return true;
-      const q = searchQuery.toLowerCase();
+      if (!q) return true;
       const name = (item.name || '').toLowerCase();
       const email = (item.email || '').toLowerCase();
       const major = (item.major || '').toLowerCase();
@@ -423,206 +422,111 @@ export async function renderAdminPage(container, { user, onSignOut, onGoToStuden
         codeStr.includes(q)
       );
     });
+  }
 
-    tabContentEl.innerHTML = `
-      <div class="admin-toolbar">
-        <div class="admin-search-wrapper">
-          <span class="admin-search-icon">${icons.search(16)}</span>
-          <input
-            type="text"
-            id="waitlist-search-input"
-            class="admin-search-input"
-            placeholder="البحث بالاسم، الإيميل، رقم المقعد، الجامعة، التخصص أو كود الدعوة..."
-            value="${escapeHtml(searchQuery)}"
-          />
-          ${
-            searchQuery
-              ? '<button type="button" id="clear-search-btn" class="admin-clear-search-btn" title="مسح البحث">&times;</button>'
-              : ''
-          }
-        </div>
+  function renderWaitlistTableContent() {
+    const tableContainer = tabContentEl.querySelector('#waitlist-table-container');
+    if (!tableContainer) return;
 
-        <div class="admin-status-filters" role="group" aria-label="تصفية حسب الحالة">
-          <button type="button" class="admin-filter-pill ${statusFilter === 'all' ? 'active' : ''}" data-status="all">
-            الكل (${waitlist.length})
-          </button>
-          <button type="button" class="admin-filter-pill ${statusFilter === 'pending' ? 'active' : ''}" data-status="pending">
-            قيد الانتظار (${metrics.statusCounts.pending || 0})
-          </button>
-          <button type="button" class="admin-filter-pill ${statusFilter === 'approved' ? 'active' : ''}" data-status="approved">
-            تم القبول (${metrics.statusCounts.approved || 0})
-          </button>
-          <button type="button" class="admin-filter-pill ${statusFilter === 'contacted' ? 'active' : ''}" data-status="contacted">
-            تم التواصل (${metrics.statusCounts.contacted || 0})
-          </button>
-          <button type="button" class="admin-filter-pill ${statusFilter === 'archived' ? 'active' : ''}" data-status="archived">
-            مؤرشف (${metrics.statusCounts.archived || 0})
-          </button>
-        </div>
+    const filtered = getFilteredWaitlist();
 
-        <div class="admin-code-filter-wrapper">
-          <span class="admin-filter-label">${icons.sparkles(13)} مصدر التسجيل:</span>
-          <select id="waitlist-code-filter" class="admin-status-select" aria-label="تصفية حسب مصدر التسجيل">
-            <option value="all" ${codeFilter === 'all' ? 'selected' : ''}>جميع مصادر التسجيل</option>
-            <option value="none" ${codeFilter === 'none' ? 'selected' : ''}>تسجيل عادي (بدون كود)</option>
-            <option value="has_code" ${codeFilter === 'has_code' ? 'selected' : ''}>كل المسجلين عبر الشركاء (${metrics.totalStudentsWithCodes || 0})</option>
-            ${inviteCodes
-              .map(
-                (c) => `
-                  <option value="${c.id}" ${String(codeFilter) === String(c.id) ? 'selected' : ''}>
-                    ${escapeHtml(c.name)} [${escapeHtml(c.code)}] (${metrics.codeUsageMap[c.id] || 0})
-                  </option>
-                `
-              )
-              .join('')}
-          </select>
-          ${
-            codeFilter !== 'all'
-              ? `
-                <button type="button" id="btn-reset-code-filter" class="admin-btn-reset-code-filter" title="إلغاء تصفية الكود">
-                  ${icons.x(13)}
-                </button>
-              `
-              : ''
-          }
-        </div>
-      </div>
+    tableContainer.innerHTML =
+      filtered.length === 0
+        ? `
+          <div class="admin-empty-state">
+            <div class="admin-empty-icon">${icons.users(32)}</div>
+            <h3>لا توجد سجلات مطابقة</h3>
+            <p>لم يتم العثور على أي نتائج تطابق معايير البحث أو الفلتر المحددة.</p>
+          </div>
+        `
+        : `
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th style="width:70px;">المقعد</th>
+                <th>الطالب</th>
+                <th>البريد الإلكتروني</th>
+                <th>الجامعة والتخصص</th>
+                <th>كود الدعوة / الشريك</th>
+                <th>تاريخ التسجيل</th>
+                <th>الحالة</th>
+                <th style="text-align:center;width:150px;">الإجراءات</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${filtered
+                .map((item) => {
+                  const currentStatus = (item.status || 'pending').toLowerCase();
+                  const isActivated = currentStatus === 'activated';
+                  const codeObj = item.invite_codes;
+                  return `
+                    <tr data-row-id="${item.id}">
+                      <td>
+                        <span class="admin-seat-chip">#${item.seat_number ?? '—'}</span>
+                      </td>
+                      <td>
+                        <div class="admin-student-name">${escapeHtml(item.name || 'بدون اسم')}</div>
+                      </td>
+                      <td>
+                        <div class="admin-email-cell">
+                          <span class="admin-email-text" title="${escapeHtml(item.email)}">${escapeHtml(item.email)}</span>
+                          <button type="button" class="admin-btn-copy-email" data-email="${escapeHtml(item.email)}" title="نسخ البريد">
+                            ${icons.copy(14)}
+                          </button>
+                        </div>
+                      </td>
+                      <td>
+                        <div class="admin-uni-text">${escapeHtml(item.university || 'غير محدد')}</div>
+                        <div class="admin-major-text">${escapeHtml(item.major || 'غير محدد')}</div>
+                      </td>
+                      <td>
+                        ${
+                          codeObj?.code
+                            ? `
+                              <div class="admin-partner-code-tag" title="${escapeHtml(codeObj.name || '')}">
+                                <span class="admin-partner-sparkle">${icons.sparkles(11)}</span>
+                                <span>${escapeHtml(codeObj.code)}</span>
+                              </div>
+                            `
+                            : `<span class="text-secondary" style="font-size:12px;opacity:0.5;">—</span>`
+                        }
+                      </td>
+                      <td>
+                        <span class="admin-date-text">${formatDate(item.created_at)}</span>
+                      </td>
+                      <td>
+                        ${renderStatusBadge(currentStatus)}
+                      </td>
+                      <td>
+                        <div class="admin-row-actions">
+                          ${
+                            isActivated
+                              ? `<select class="admin-status-select" disabled aria-label="حالة الحساب مفعّل">
+                                  <option value="activated" selected>تم التفعيل</option>
+                                </select>`
+                              : `<select class="admin-status-select" data-id="${item.id}" aria-label="تغيير الحالة">
+                                  <option value="pending" ${currentStatus === 'pending' ? 'selected' : ''}>قيد الانتظار</option>
+                                  <option value="approved" ${currentStatus === 'approved' ? 'selected' : ''}>قبول رسمي</option>
+                                  <option value="contacted" ${currentStatus === 'contacted' ? 'selected' : ''}>تم التواصل</option>
+                                  <option value="archived" ${currentStatus === 'archived' ? 'selected' : ''}>أرشفة</option>
+                                </select>`
+                          }
+                          <button type="button" class="admin-btn-delete" data-id="${item.id}" data-name="${escapeHtml(item.name)}" title="حذف السجل">
+                            ${icons.trash(14)}
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  `;
+                })
+                .join('')}
+            </tbody>
+          </table>
+        `;
 
-      <div class="card admin-table-container">
-        ${
-          filtered.length === 0
-            ? `
-              <div class="admin-empty-state">
-                <div class="admin-empty-icon">${icons.users(32)}</div>
-                <h3>لا توجد سجلات مطابقة</h3>
-                <p>لم يتم العثور على أي نتائج تطابق معايير البحث أو الفلتر المحددة.</p>
-              </div>
-            `
-            : `
-              <table class="admin-table">
-                <thead>
-                  <tr>
-                    <th style="width:70px;">المقعد</th>
-                    <th>الطالب</th>
-                    <th>البريد الإلكتروني</th>
-                    <th>الجامعة والتخصص</th>
-                    <th>كود الدعوة / الشريك</th>
-                    <th>تاريخ التسجيل</th>
-                    <th>الحالة</th>
-                    <th style="text-align:center;width:150px;">الإجراءات</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  ${filtered
-                    .map((item) => {
-                      const currentStatus = (item.status || 'pending').toLowerCase();
-                      const codeObj = item.invite_codes;
-                      return `
-                        <tr data-row-id="${item.id}">
-                          <td>
-                            <span class="admin-seat-chip">#${item.seat_number ?? '—'}</span>
-                          </td>
-                          <td>
-                            <div class="admin-student-name">${escapeHtml(item.name || 'بدون اسم')}</div>
-                          </td>
-                          <td>
-                            <div class="admin-email-cell">
-                              <span class="admin-email-text" title="${escapeHtml(item.email)}">${escapeHtml(item.email)}</span>
-                              <button type="button" class="admin-btn-copy-email" data-email="${escapeHtml(item.email)}" title="نسخ البريد">
-                                ${icons.copy(14)}
-                              </button>
-                            </div>
-                          </td>
-                          <td>
-                            <div class="admin-uni-text">${escapeHtml(item.university || 'غير محدد')}</div>
-                            <div class="admin-major-text">${escapeHtml(item.major || 'غير محدد')}</div>
-                          </td>
-                          <td>
-                            ${
-                              codeObj?.code
-                                ? `
-                                  <div class="admin-partner-code-tag" title="${escapeHtml(codeObj.name || '')}">
-                                    <span class="admin-partner-sparkle">${icons.sparkles(11)}</span>
-                                    <span>${escapeHtml(codeObj.code)}</span>
-                                  </div>
-                                `
-                                : `<span class="text-secondary" style="font-size:12px;opacity:0.5;">—</span>`
-                            }
-                          </td>
-                          <td>
-                            <span class="admin-date-text">${formatDate(item.created_at)}</span>
-                          </td>
-                          <td>
-                            ${renderStatusBadge(currentStatus)}
-                          </td>
-                          <td>
-                            <div class="admin-row-actions">
-                              <select class="admin-status-select" data-id="${item.id}" aria-label="تغيير الحالة">
-                                <option value="pending" ${currentStatus === 'pending' ? 'selected' : ''}>قيد الانتظار</option>
-                                <option value="approved" ${currentStatus === 'approved' ? 'selected' : ''}>قبول رسمي</option>
-                                <option value="contacted" ${currentStatus === 'contacted' ? 'selected' : ''}>تم التواصل</option>
-                                <option value="archived" ${currentStatus === 'archived' ? 'selected' : ''}>أرشفة</option>
-                              </select>
-                              <button type="button" class="admin-btn-delete" data-id="${item.id}" data-name="${escapeHtml(item.name)}" title="حذف السجل">
-                                ${icons.trash(14)}
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      `;
-                    })
-                    .join('')}
-                </tbody>
-              </table>
-            `
-        }
-      </div>
-    `;
-
-    // ربط أحداث شريط الأدوات والجدول
-    const searchInput = tabContentEl.querySelector('#waitlist-search-input');
-    const clearSearchBtn = tabContentEl.querySelector('#clear-search-btn');
-    const filterPills = tabContentEl.querySelectorAll('.admin-filter-pill');
-    const codeFilterSelect = tabContentEl.querySelector('#waitlist-code-filter');
-    const resetCodeFilterBtn = tabContentEl.querySelector('#btn-reset-code-filter');
-    const copyBtns = tabContentEl.querySelectorAll('.admin-btn-copy-email');
-    const statusSelects = tabContentEl.querySelectorAll('.admin-status-select');
-    const deleteBtns = tabContentEl.querySelectorAll('.admin-btn-delete');
-
-    if (codeFilterSelect) {
-      codeFilterSelect.addEventListener('change', (e) => {
-        codeFilter = e.target.value;
-        renderWaitlistTab();
-      });
-    }
-
-    if (resetCodeFilterBtn) {
-      resetCodeFilterBtn.addEventListener('click', () => {
-        codeFilter = 'all';
-        renderWaitlistTab();
-      });
-    }
-
-    if (searchInput) {
-      searchInput.addEventListener('input', (e) => {
-        searchQuery = e.target.value.trim();
-        renderWaitlistTab();
-      });
-    }
-
-    if (clearSearchBtn) {
-      clearSearchBtn.addEventListener('click', () => {
-        searchQuery = '';
-        renderWaitlistTab();
-      });
-    }
-
-    filterPills.forEach((btn) => {
-      btn.addEventListener('click', () => {
-        statusFilter = btn.dataset.status;
-        renderWaitlistTab();
-      });
-    });
+    const copyBtns = tableContainer.querySelectorAll('.admin-btn-copy-email');
+    const statusSelects = tableContainer.querySelectorAll('tbody .admin-status-select[data-id]');
+    const deleteBtns = tableContainer.querySelectorAll('.admin-btn-delete');
 
     copyBtns.forEach((btn) => {
       btn.addEventListener('click', async () => {
@@ -671,6 +575,135 @@ export async function renderAdminPage(container, { user, onSignOut, onGoToStuden
         }
       });
     });
+  }
+
+  /**
+   * رسم تبويب قائمة الانتظار
+   */
+  function renderWaitlistTab() {
+    tabContentEl.innerHTML = `
+      <div class="admin-toolbar">
+        <div class="admin-search-wrapper">
+          <span class="admin-search-icon">${icons.search(16)}</span>
+          <input
+            type="text"
+            id="waitlist-search-input"
+            class="admin-search-input"
+            placeholder="البحث بالاسم، الإيميل، رقم المقعد، الجامعة، التخصص أو كود الدعوة..."
+            value="${escapeHtml(searchQuery)}"
+          />
+          <button
+            type="button"
+            id="clear-search-btn"
+            class="admin-clear-search-btn"
+            title="مسح البحث"
+            style="display:${searchQuery ? '' : 'none'};"
+          >&times;</button>
+        </div>
+
+        <div class="admin-status-filters" role="group" aria-label="تصفية حسب الحالة">
+          <button type="button" class="admin-filter-pill ${statusFilter === 'all' ? 'active' : ''}" data-status="all">
+            الكل (${waitlist.length})
+          </button>
+          <button type="button" class="admin-filter-pill ${statusFilter === 'pending' ? 'active' : ''}" data-status="pending">
+            قيد الانتظار (${metrics.statusCounts.pending || 0})
+          </button>
+          <button type="button" class="admin-filter-pill ${statusFilter === 'approved' ? 'active' : ''}" data-status="approved">
+            تم القبول (${metrics.statusCounts.approved || 0})
+          </button>
+          <button type="button" class="admin-filter-pill ${statusFilter === 'activated' ? 'active' : ''}" data-status="activated">
+            تم التفعيل (${metrics.statusCounts.activated || 0})
+          </button>
+          <button type="button" class="admin-filter-pill ${statusFilter === 'contacted' ? 'active' : ''}" data-status="contacted">
+            تم التواصل (${metrics.statusCounts.contacted || 0})
+          </button>
+          <button type="button" class="admin-filter-pill ${statusFilter === 'archived' ? 'active' : ''}" data-status="archived">
+            مؤرشف (${metrics.statusCounts.archived || 0})
+          </button>
+        </div>
+
+        <div class="admin-code-filter-wrapper">
+          <span class="admin-filter-label">${icons.sparkles(13)} مصدر التسجيل:</span>
+          <select id="waitlist-code-filter" class="admin-status-select" aria-label="تصفية حسب مصدر التسجيل">
+            <option value="all" ${codeFilter === 'all' ? 'selected' : ''}>جميع مصادر التسجيل</option>
+            <option value="none" ${codeFilter === 'none' ? 'selected' : ''}>تسجيل عادي (بدون كود)</option>
+            <option value="has_code" ${codeFilter === 'has_code' ? 'selected' : ''}>كل المسجلين عبر الشركاء (${metrics.totalStudentsWithCodes || 0})</option>
+            ${inviteCodes
+              .map(
+                (c) => `
+                  <option value="${c.id}" ${String(codeFilter) === String(c.id) ? 'selected' : ''}>
+                    ${escapeHtml(c.name)} [${escapeHtml(c.code)}] (${metrics.codeUsageMap[c.id] || 0})
+                  </option>
+                `
+              )
+              .join('')}
+          </select>
+          ${
+            codeFilter !== 'all'
+              ? `
+                <button type="button" id="btn-reset-code-filter" class="admin-btn-reset-code-filter" title="إلغاء تصفية الكود">
+                  ${icons.x(13)}
+                </button>
+              `
+              : ''
+          }
+        </div>
+      </div>
+
+      <div class="card admin-table-container" id="waitlist-table-container"></div>
+    `;
+
+    // ربط أحداث شريط الأدوات
+    const searchInput = tabContentEl.querySelector('#waitlist-search-input');
+    const clearSearchBtn = tabContentEl.querySelector('#clear-search-btn');
+    const filterPills = tabContentEl.querySelectorAll('.admin-filter-pill');
+    const codeFilterSelect = tabContentEl.querySelector('#waitlist-code-filter');
+    const resetCodeFilterBtn = tabContentEl.querySelector('#btn-reset-code-filter');
+
+    if (codeFilterSelect) {
+      codeFilterSelect.addEventListener('change', (e) => {
+        codeFilter = e.target.value;
+        renderWaitlistTab();
+      });
+    }
+
+    if (resetCodeFilterBtn) {
+      resetCodeFilterBtn.addEventListener('click', () => {
+        codeFilter = 'all';
+        renderWaitlistTab();
+      });
+    }
+
+    if (searchInput) {
+      searchInput.addEventListener('input', (e) => {
+        searchQuery = e.target.value;
+        if (clearSearchBtn) {
+          clearSearchBtn.style.display = searchQuery ? '' : 'none';
+        }
+        renderWaitlistTableContent();
+      });
+    }
+
+    if (clearSearchBtn) {
+      clearSearchBtn.addEventListener('click', () => {
+        searchQuery = '';
+        if (searchInput) {
+          searchInput.value = '';
+          searchInput.focus();
+        }
+        clearSearchBtn.style.display = 'none';
+        renderWaitlistTableContent();
+      });
+    }
+
+    filterPills.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        statusFilter = btn.dataset.status;
+        renderWaitlistTab();
+      });
+    });
+
+    renderWaitlistTableContent();
   }
 
   /**

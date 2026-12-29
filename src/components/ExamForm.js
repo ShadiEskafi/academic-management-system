@@ -10,6 +10,7 @@ export function renderExamFormModal({
   onClose = () => {},
 }) {
   const isEditing = Boolean(initialData);
+  const existingType = initialData?.exam_type || initialData?.type;
   const overlay = document.createElement('div');
   overlay.className = 'modal-overlay';
   overlay.setAttribute('role', 'dialog');
@@ -39,21 +40,21 @@ export function renderExamFormModal({
         <div class="field">
           <label class="field-label" for="exam-type">نوع الاختبار</label>
           <select id="exam-type" class="input" name="examType">
-            <option value="quiz" ${initialData?.type === 'quiz' ? 'selected' : ''}>اختبار قصير (كويز)</option>
-            <option value="midterm" ${!initialData || initialData?.type === 'midterm' ? 'selected' : ''}>امتحان نصفي</option>
-            <option value="final" ${initialData?.type === 'final' ? 'selected' : ''}>امتحان نهائي</option>
-            <option value="practical" ${initialData?.type === 'practical' ? 'selected' : ''}>امتحان عملي / شفوي</option>
+            <option value="quiz" ${existingType === 'quiz' ? 'selected' : ''}>اختبار قصير (كويز)</option>
+            <option value="midterm" ${!initialData || existingType === 'midterm' ? 'selected' : ''}>امتحان نصفي</option>
+            <option value="final" ${existingType === 'final' ? 'selected' : ''}>امتحان نهائي</option>
+            <option value="practical" ${existingType === 'practical' ? 'selected' : ''}>امتحان عملي / شفوي</option>
           </select>
         </div>
 
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:var(--space-3);">
           <div class="field">
-            <label class="field-label" for="exam-date">تاريخ الاختبار</label>
-            <input id="exam-date" class="input font-en" type="date" name="examDate" value="${initialData?.date || ''}" />
+            <label class="field-label" for="exam-date">تاريخ الاختبار *</label>
+            <input id="exam-date" class="input font-en" type="date" name="examDate" value="${initialData?.exam_date || initialData?.date || ''}" required />
           </div>
           <div class="field">
             <label class="field-label" for="exam-weight">الوزن من العلامة (%)</label>
-            <input id="exam-weight" class="input font-en" type="number" name="weight" min="0" max="100" step="0.5" placeholder="مثال: 20" value="${initialData?.weight || ''}" />
+            <input id="exam-weight" class="input font-en" type="number" name="weight" min="0" max="100" step="0.5" placeholder="مثال: 20" value="${initialData?.weight ?? ''}" />
           </div>
         </div>
 

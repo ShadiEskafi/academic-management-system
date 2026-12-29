@@ -224,61 +224,41 @@ export async function completeStudySession({
     : Promise.resolve({ error: null });
 
   try {
-    const [sessionRes] = await Promise.all([
+    const [sessionRes, sessionTopicRes, topicRes] = await Promise.all([
       updateSessionPromise,
       insertSessionTopicPromise,
       updateTopicStatusPromise,
     ]);
 
+    if (sessionTopicRes?.error) {
+      console.error('Error linking session topic:', sessionTopicRes.error);
+    }
+
     if (sessionRes?.error) {
       return { error: sessionRes.error };
+    }
+
+    if (topicRes?.error) {
+      return { error: topicRes.error };
     }
   } catch (err) {
     console.error('Network error during primary session completion batch:', err);
     return { error: err };
   }
 
-  // الدفعة 2 (Batch 2): تحديث تقدم المساق واستدعاء الـ RPC بالتوازي عبر Promise.all
+  // الدفعة 2 (Batch 2): تقديم الموضع الحالي عبر RPC (يتكفل Trigger قاعدة البيانات trg_propagate_topic_status بحساب progress بدقة للأوراق فقط)
   let nextTopicId = null;
-  if (existingCourseId) {
-    const courseProgressPromise = (async () => {
-      try {
-        const { data: allTopics } = await supabase
-          .from('topics')
-          .select('id, status')
-          .eq('course_id', existingCourseId);
-
-        if (allTopics && allTopics.length > 0) {
-          const completedCount = allTopics.filter((t) => t.status === 'completed').length;
-          const progressPct = Math.round((completedCount / allTopics.length) * 100);
-          await supabase
-            .from('courses')
-            .update({ progress: progressPct, updated_at: new Date().toISOString() })
-            .eq('id', existingCourseId);
-        }
-      } catch (cErr) {
-        console.error('Failed to update course progress:', cErr);
-      }
-    })();
-
-    const rpcPromise = (topicStatus === 'completed' && topicId)
-      ? (async () => {
-          try {
-            const { data: rpcData, error: rpcError } = await supabase.rpc(
-              'complete_topic_and_advance',
-              { p_course_id: existingCourseId, p_topic_id: topicId }
-            );
-            if (!rpcError && rpcData) return rpcData;
-          } catch (e) {
-            console.error('RPC complete error:', e);
-          }
-          return null;
-        })()
-      : Promise.resolve(null);
-
+  if (existingCourseId && topicStatus === 'completed' && topicId) {
     try {
-      const [_, rpcRes] = await Promise.all([courseProgressPromise, rpcPromise]);
-      if (rpcRes) nextTopicId = rpcRes;
+      const { data: rpcData, error: rpcError } = await supabase.rpc(
+        'complete_topic_and_advance',
+        { p_course_id: existingCourseId, p_topic_id: topicId }
+      );
+      if (rpcError) {
+        console.error('RPC complete_topic_and_advance error:', rpcError);
+      } else if (rpcData?.nextTopicId) {
+        nextTopicId = rpcData.nextTopicId;
+      }
     } catch (b2Err) {
       console.error('Batch 2 post-processing error:', b2Err);
     }
@@ -395,7 +375,11 @@ export async function updateStudySession(
 
   if (outcome !== undefined) payload.outcome = outcome;
 
-  if (durationSeconds !== undefined && Number(durationSeconds) >= 0) {
+  const shouldUpdateDuration = durationSeconds !== undefined && Number(durationSeconds) >= 0;
+  const shouldUpdateNotes =
+    notes !== undefined || topicId !== undefined || topicTitle !== undefined;
+
+  if (shouldUpdateDuration || shouldUpdateNotes) {
     const { data: current } = await supabase
       .from('study_sessions')
       .select('scheduled_start, created_at, notes')
@@ -403,20 +387,24 @@ export async function updateStudySession(
       .single();
 
     if (current) {
-      const startMs = new Date(current.scheduled_start || current.created_at).getTime();
-      payload.scheduled_end = new Date(startMs + Number(durationSeconds) * 1000).toISOString();
+      if (shouldUpdateDuration) {
+        const startMs = new Date(current.scheduled_start || current.created_at).getTime();
+        payload.scheduled_end = new Date(startMs + Number(durationSeconds) * 1000).toISOString();
+      }
 
-      let oldData = {};
-      try {
-        oldData = JSON.parse(current.notes || '{}');
-      } catch {}
+      if (shouldUpdateNotes) {
+        let oldData = {};
+        try {
+          oldData = JSON.parse(current.notes || '{}');
+        } catch {}
 
-      payload.notes = JSON.stringify({
-        ...oldData,
-        topicId: topicId !== undefined ? topicId : oldData.topicId,
-        topicTitle: topicTitle !== undefined ? topicTitle : oldData.topicTitle,
-        userNotes: notes !== undefined ? notes : oldData.userNotes || '',
-      });
+        payload.notes = JSON.stringify({
+          ...oldData,
+          topicId: topicId !== undefined ? topicId : oldData.topicId,
+          topicTitle: topicTitle !== undefined ? topicTitle : oldData.topicTitle,
+          userNotes: notes !== undefined ? notes : oldData.userNotes || '',
+        });
+      }
     }
   }
 
