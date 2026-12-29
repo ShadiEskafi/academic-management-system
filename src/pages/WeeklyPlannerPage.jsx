@@ -3,29 +3,39 @@ import { useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   Calendar,
+  CalendarClock,
   Zap,
   Plus,
+  Play,
   ChevronRight,
   ChevronLeft,
   Clock,
   Trash2,
   Check,
   GraduationCap,
+  AlertTriangle,
+  SkipForward,
+  MapPin,
 } from 'lucide-react';
 import {
   fetchPlannerData,
   saveWeeklyPlan,
   createManualPlannerSession,
   deletePlannerSession,
+  markPlannerSessionMissed,
 } from '../api/planner.js';
+import { formatTimeDisplay, timeToMinutes } from '../api/availability.js';
 import {
   generateWeeklyPlanAlgorithm,
   getLocalWeekStartDate,
   formatLocalDateYMD,
   parseSessionNotes,
+  INDEX_TO_DAY,
 } from '../utils/studyPlanner.js';
+import { CLASS_SESSION_TYPES } from '../utils/timetable.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
+import { useStudySession } from '../context/StudySessionContext.jsx';
 import { queryKeys } from '../lib/queryClient.js';
 import { Card } from '../components/ui/Card.jsx';
 import { Badge } from '../components/ui/Badge.jsx';
@@ -42,7 +52,7 @@ const DAY_LABELS = ['الأحد', 'الإثنين', 'الثلاثاء', 'الأ�
 const REASON_MAP = {
   exam: 'امتحان قريب',
   assign: 'تسليم عاجل',
-  diff: 'صعوبة عالية',
+  diff: 'عبء مرتفع',
   rem: 'محتوى متبقي',
   missed: 'تدارك تفويت',
   urgent_exam: 'امتحان قريب',
@@ -62,11 +72,15 @@ function formatTimeRange(startIso, endIso) {
 export default function WeeklyPlannerPage() {
   const { user } = useAuth();
   const { showToast } = useToast();
+  const { isSessionActive, startFromPlannedSession } = useStudySession();
   const navigate = useNavigate();
   const qc = useQueryClient();
 
   const [weekStart, setWeekStart] = useState(() => getLocalWeekStartDate(new Date()));
   const weekStartYmd = formatLocalDateYMD(weekStart);
+  const [showClasses, setShowClasses] = useState(true);
+  const [lastUnderScheduled, setLastUnderScheduled] = useState([]);
+  const [startingSessionId, setStartingSessionId] = useState(null);
 
   const [manualOpen, setManualOpen] = useState(false);
   const [manualForm, setManualForm] = useState({
@@ -100,30 +114,39 @@ export default function WeeklyPlannerPage() {
       const algo = generateWeeklyPlanAlgorithm({
         weekStartDate: weekStart,
         availabilitySlots: data?.availabilitySlots || [],
+        classSchedules: data?.classSchedules || [],
         courses: data?.courses || [],
         exams: data?.exams || [],
         assignments: data?.assignments || [],
         existingSessions: data?.existingSessions || [],
+        missedCountsByCourse: data?.missedCountsByCourse || {},
       });
-      return saveWeeklyPlan({
+      const saveRes = await saveWeeklyPlan({
         weekStartDateInput: weekStart,
         planningMode: 'automatic',
         sessions: algo.plannedSessions,
         userId: user?.id,
       });
+      return { ...saveRes, underScheduledCourses: algo.underScheduledCourses || [] };
     },
     onSuccess: (res) => {
       if (res.error) {
         showToast(res.error.message || 'حدث خطأ أثناء حفظ الخطة', 'error');
         return;
       }
+      setLastUnderScheduled(res.underScheduledCourses || []);
       showToast(`تمت جدولة ${res.savedCount} جلسة مذاكرة بنجاح`, 'success');
       invalidatePlanner();
     },
   });
 
   const manualMut = useMutation({
-    mutationFn: (payload) => createManualPlannerSession({ ...payload, userId: user?.id }),
+    mutationFn: (payload) =>
+      createManualPlannerSession({
+        ...payload,
+        semesterId: data?.currentSemester?.id || null,
+        userId: user?.id,
+      }),
     onSuccess: (res) => {
       if (res.error) {
         setManualError(res.error.message || 'تعذر حفظ الجلسة');
@@ -148,6 +171,18 @@ export default function WeeklyPlannerPage() {
     },
   });
 
+  const missedMut = useMutation({
+    mutationFn: (id) => markPlannerSessionMissed(id),
+    onSuccess: (res) => {
+      if (res.error) {
+        showToast('تعذر تحديث حالة الجلسة', 'error');
+        return;
+      }
+      showToast('تم وسم الجلسة كفائتة ليراعيها المحرك في الجدولة القادمة', 'info');
+      invalidatePlanner();
+    },
+  });
+
   const weekEnd = useMemo(() => {
     const d = new Date(weekStart);
     d.setDate(d.getDate() + 6);
@@ -160,6 +195,7 @@ export default function WeeklyPlannerPage() {
     const next = new Date(weekStart);
     next.setDate(next.getDate() + days);
     setWeekStart(getLocalWeekStartDate(next));
+    setLastUnderScheduled([]);
   }
 
   function openManualModal() {
@@ -175,6 +211,48 @@ export default function WeeklyPlannerPage() {
     setManualOpen(true);
   }
 
+  async function handleStartPlanned(sess) {
+    setStartingSessionId(sess.id);
+    await startFromPlannedSession(sess);
+    setStartingSessionId(null);
+  }
+
+  const courseAllocation = useMemo(() => {
+    const sessions = data?.existingSessions || [];
+    const courses = data?.courses || [];
+    const missedMap = data?.missedCountsByCourse || {};
+    const stats = new Map();
+
+    courses.forEach((c) => {
+      stats.set(c.id, {
+        courseId: c.id,
+        title: c.title,
+        count: 0,
+        minutes: 0,
+        missed: missedMap[c.id] || 0,
+      });
+    });
+
+    sessions.forEach((s) => {
+      if (!s.course_id || s.status === 'skipped' || s.status === 'missed') return;
+      const entry = stats.get(s.course_id) || {
+        courseId: s.course_id,
+        title: courses.find((c) => c.id === s.course_id)?.title || 'مساق',
+        count: 0,
+        minutes: 0,
+        missed: missedMap[s.course_id] || 0,
+      };
+      const startMs = new Date(s.scheduled_start).getTime();
+      const endMs = s.scheduled_end ? new Date(s.scheduled_end).getTime() : startMs + 45 * 60000;
+      const mins = Math.max(0, Math.round((endMs - startMs) / 60000));
+      entry.count += 1;
+      entry.minutes += mins;
+      stats.set(s.course_id, entry);
+    });
+
+    return [...stats.values()].filter((e) => e.count > 0 || e.missed > 0);
+  }, [data]);
+
   if (isLoading) return <PageSkeleton cards={3} />;
   if (error) {
     return (
@@ -188,11 +266,13 @@ export default function WeeklyPlannerPage() {
     currentSemester,
     courses = [],
     availabilitySlots = [],
+    classSchedules = [],
     existingSessions = [],
   } = data || {};
 
   const selectedCourse = courses.find((c) => String(c.id) === String(manualForm.courseId));
   const todayObj = new Date();
+  const nowMs = todayObj.getTime();
 
   return (
     <div className="mx-auto w-full max-w-7xl space-y-6 px-4 py-6 sm:px-6">
@@ -203,7 +283,7 @@ export default function WeeklyPlannerPage() {
             <span>جدول المذاكرة والتخطيط الأسبوعي</span>
           </h1>
           <p className="mt-1 text-sm text-fg-secondary">
-            جدولة ذكية تتكيف مع أوقات تفرغك وأولويات مساقاتك الأكاديمية.
+            جدولة موزونة تحترم محاضراتك الثابتة وأوزان الامتحانات والساعات المعتمدة وتعوّض الجلسات الفائتة.
           </p>
         </div>
 
@@ -219,6 +299,22 @@ export default function WeeklyPlannerPage() {
               <ChevronLeft size={16} />
             </Button>
           </div>
+
+          {classSchedules.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowClasses((v) => !v)}
+              className={cn(
+                'inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer',
+                showClasses
+                  ? 'border-info/40 bg-elevated text-fg'
+                  : 'border-line bg-surface text-fg-secondary hover:text-fg'
+              )}
+            >
+              <CalendarClock size={14} className={showClasses ? 'text-amber' : 'text-fg-tertiary'} />
+              <span>المحاضرات الثابتة ({classSchedules.length})</span>
+            </button>
+          )}
 
           <Button
             variant="secondary"
@@ -242,6 +338,56 @@ export default function WeeklyPlannerPage() {
         </div>
       </header>
 
+      {/* Under-scheduled warning banner */}
+      {lastUnderScheduled.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line-amber bg-amber-soft/50 px-4 py-3 text-xs text-amber">
+          <div className="flex items-start gap-2">
+            <AlertTriangle size={16} className="mt-0.5 shrink-0" />
+            <div>
+              <strong>تنبيه عجز وقت:</strong> المساقات التالية ذات أولوية عالية لكن وقت تفرغك الحالي غير كافٍ لمنحها 90 دقيقة على الأقل:{' '}
+              {lastUnderScheduled.map((c) => `${c.title} (${c.scheduledMinutes} د)`).join('، ')}.
+            </div>
+          </div>
+          <Button size="sm" variant="secondary" onClick={() => navigate('/availability')}>
+            توسيع أوقات التفرغ
+          </Button>
+        </div>
+      )}
+
+      {/* Priority Allocation Summary */}
+      {currentSemester && courseAllocation.length > 0 && (
+        <Card className="p-4">
+          <div className="mb-2.5 flex items-center justify-between gap-2">
+            <span className="text-xs font-bold text-fg">ملخص توزيع الساعات لهذا الأسبوع</span>
+            <button
+              type="button"
+              onClick={() => navigate('/availability?tab=classes')}
+              className="text-[11px] font-semibold text-amber hover:underline cursor-pointer"
+            >
+              إدارة جدول المحاضرات
+            </button>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {courseAllocation.map((item) => (
+              <div
+                key={item.courseId}
+                className="inline-flex items-center gap-2 rounded-xl border border-line bg-elevated/60 px-3 py-1.5 text-xs"
+              >
+                <span className="font-semibold text-fg">{item.title}</span>
+                <span className="font-mono text-fg-secondary tabular-nums">
+                  {item.count}ج • {(item.minutes / 60).toFixed(1)}س
+                </span>
+                {item.missed > 0 && (
+                  <Badge variant="coral" className="text-[10px] px-1.5 py-0 tabular-nums">
+                    فائتة: {item.missed}
+                  </Badge>
+                )}
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
+
       {!currentSemester ? (
         <EmptyState
           icon={<GraduationCap size={30} />}
@@ -253,27 +399,58 @@ export default function WeeklyPlannerPage() {
         <EmptyState
           icon={<Clock size={30} />}
           title="لم تعيّن أوقات تفرغك الأسبوعية بعد"
-          description="تعتمد الخوارزمية الذكية على فترات تفرغك المحددة لتوزيع جلسات المذاكرة دون تعارض."
-          action={<Button onClick={() => navigate('/availability')}>إضافة أوقات التفرغ الآن</Button>}
+          description="تعتمد الخوارزمية الموزونة على فترات تفرغك لتوزيع الجلسات دون تعارض. يمكنك أيضاً إضافتها تلقائياً من جدول المحاضرات."
+          action={
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <Button onClick={() => navigate('/availability')}>إضافة أوقات التفرغ</Button>
+              <Button variant="secondary" onClick={() => navigate('/availability?tab=classes')}>
+                جدول المحاضرات الثابت
+              </Button>
+            </div>
+          }
         />
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
           {DAY_LABELS.map((dayLabel, i) => {
             const colDate = new Date(weekStart);
             colDate.setDate(colDate.getDate() + i);
+            const dayKey = INDEX_TO_DAY[i];
             const isToday =
               colDate.getDate() === todayObj.getDate() &&
               colDate.getMonth() === todayObj.getMonth() &&
               colDate.getFullYear() === todayObj.getFullYear();
 
-            const daySessions = existingSessions.filter((s) => {
-              const sd = new Date(s.scheduled_start);
-              return (
-                sd.getDate() === colDate.getDate() &&
-                sd.getMonth() === colDate.getMonth() &&
-                sd.getFullYear() === colDate.getFullYear()
-              );
-            });
+            const daySessions = existingSessions
+              .filter((s) => {
+                const sd = new Date(s.scheduled_start);
+                return (
+                  sd.getDate() === colDate.getDate() &&
+                  sd.getMonth() === colDate.getMonth() &&
+                  sd.getFullYear() === colDate.getFullYear()
+                );
+              })
+              .map((sess) => {
+                const sd = new Date(sess.scheduled_start);
+                return {
+                  kind: 'session',
+                  sortMins: sd.getHours() * 60 + sd.getMinutes(),
+                  item: sess,
+                };
+              });
+
+            const dayClasses = showClasses
+              ? classSchedules
+                  .filter((cls) => cls.day_of_week === dayKey)
+                  .map((cls) => ({
+                    kind: 'class',
+                    sortMins: timeToMinutes(cls.start_time),
+                    item: cls,
+                  }))
+              : [];
+
+            const timelineItems = [...daySessions, ...dayClasses].sort(
+              (a, b) => a.sortMins - b.sortMins
+            );
 
             return (
               <div
@@ -296,13 +473,50 @@ export default function WeeklyPlannerPage() {
                 </div>
 
                 <div className="flex min-h-36 flex-col gap-2">
-                  {daySessions.length === 0 ? (
+                  {timelineItems.length === 0 ? (
                     <div className="py-8 text-center text-xs text-fg-tertiary">لا توجد جلسات</div>
                   ) : (
-                    daySessions.map((sess) => {
+                    timelineItems.map((entry) => {
+                      if (entry.kind === 'class') {
+                        const cls = entry.item;
+                        const typeMeta = CLASS_SESSION_TYPES[cls.session_type] || CLASS_SESSION_TYPES.lecture;
+                        return (
+                          <div
+                            key={`cls-${cls.id}`}
+                            className="rounded-xl border border-dashed border-line-strong bg-canvas/70 p-2.5 space-y-1.5"
+                          >
+                            <div className="flex items-center justify-between gap-1 text-[10px]">
+                              <span className="inline-flex items-center gap-1 font-bold text-fg-secondary">
+                                <CalendarClock size={11} className="text-amber" />
+                                <span>{typeMeta.label}</span>
+                              </span>
+                              <span className="font-mono text-fg-tertiary bidi-plaintext" dir="ltr">
+                                {formatTimeDisplay(cls.start_time)} - {formatTimeDisplay(cls.end_time)}
+                              </span>
+                            </div>
+                            <div className="text-xs font-semibold text-fg leading-snug">
+                              {cls.courses?.title || 'محاضرة ثابتة'}
+                            </div>
+                            {cls.location && (
+                              <div className="flex items-center gap-1 text-[10px] text-fg-tertiary truncate">
+                                <MapPin size={10} className="shrink-0" />
+                                <span className="truncate">{cls.location}</span>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      }
+
+                      const sess = entry.item;
                       const meta = parseSessionNotes(sess.notes);
                       const isCompleted =
                         sess.status === 'completed' || sess.status === 'partially_completed';
+                      const isMissed = sess.status === 'missed' || sess.status === 'skipped';
+                      const isPastPlanned =
+                        sess.status === 'planned' &&
+                        !meta.is_live &&
+                        sess.scheduled_end &&
+                        new Date(sess.scheduled_end).getTime() < nowMs;
                       const reasonRaw = meta.reasonBadgeText || '';
                       const reason = REASON_MAP[reasonRaw] || reasonRaw;
                       const courseTitle =
@@ -318,6 +532,8 @@ export default function WeeklyPlannerPage() {
                             'rounded-xl border p-2.5 space-y-2',
                             isCompleted
                               ? 'border-emerald/30 bg-emerald-soft/60'
+                              : isMissed
+                              ? 'border-coral/35 bg-coral-soft/40 opacity-85'
                               : meta.is_manual
                               ? 'border-info/30 bg-elevated/80'
                               : 'border-line-amber/60 bg-elevated/60'
@@ -335,26 +551,59 @@ export default function WeeklyPlannerPage() {
                           <div className="flex flex-wrap items-center gap-1">
                             {meta.is_manual && <Badge variant="info" className="text-[10px] px-1.5 py-0">يدوية</Badge>}
                             {meta.is_live && <Badge variant="coral" className="text-[10px] px-1.5 py-0">حية</Badge>}
-                            {reason && <Badge variant="amber" className="text-[10px] px-1.5 py-0">{reason}</Badge>}
+                            {isMissed && <Badge variant="coral" className="text-[10px] px-1.5 py-0">فائتة</Badge>}
+                            {reason && !isMissed && (
+                              <Badge variant="amber" className="text-[10px] px-1.5 py-0">{reason}</Badge>
+                            )}
                           </div>
 
-                          <div className="flex items-center justify-between border-t border-line-subtle pt-1.5">
+                          <div className="flex items-center justify-between gap-1 border-t border-line-subtle pt-1.5">
                             {isCompleted ? (
                               <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald">
                                 <Check size={12} /> منجزة
                               </span>
+                            ) : isMissed ? (
+                              <span className="text-[10px] text-coral font-medium">ستُعوَّض تلقائياً</span>
+                            ) : meta.is_live ? (
+                              <span className="text-[10px] font-bold text-coral">قيد التشغيل</span>
                             ) : (
-                              <span className="text-[10px] text-fg-tertiary">مخططة</span>
-                            )}
-                            {!isCompleted && !meta.is_live && (
                               <Button
-                                variant="icon"
-                                className="h-6 w-6 text-danger hover:bg-danger-soft"
-                                aria-label="حذف الجلسة المخططة"
-                                onClick={() => setDeletingSession(sess)}
+                                size="sm"
+                                variant="primary"
+                                className="h-6 px-2 text-[10px]"
+                                disabled={isSessionActive || startingSessionId === sess.id}
+                                loading={startingSessionId === sess.id}
+                                title={isSessionActive ? 'لديك جلسة مذاكرة نشطة حالياً' : 'ابدأ الجلسة الآن'}
+                                onClick={() => handleStartPlanned(sess)}
                               >
-                                <Trash2 size={12} />
+                                <Play size={10} />
+                                <span>ابدأ</span>
                               </Button>
+                            )}
+
+                            {!isCompleted && !meta.is_live && (
+                              <div className="flex items-center gap-0.5">
+                                {isPastPlanned && (
+                                  <Button
+                                    variant="icon"
+                                    className="h-6 w-6 text-amber hover:bg-amber-soft"
+                                    title="تحديد الجلسة كفائتة لتعويضها"
+                                    aria-label="تحديد الجلسة كفائتة"
+                                    disabled={missedMut.isPending}
+                                    onClick={() => missedMut.mutate(sess.id)}
+                                  >
+                                    <SkipForward size={12} />
+                                  </Button>
+                                )}
+                                <Button
+                                  variant="icon"
+                                  className="h-6 w-6 text-danger hover:bg-danger-soft"
+                                  aria-label="حذف الجلسة المخططة"
+                                  onClick={() => setDeletingSession(sess)}
+                                >
+                                  <Trash2 size={12} />
+                                </Button>
+                              </div>
                             )}
                           </div>
                         </div>
@@ -374,7 +623,7 @@ export default function WeeklyPlannerPage() {
         onOpenChange={setManualOpen}
         maxWidth="max-w-md"
         title="إضافة جلسة مذاكرة يدوية"
-        description="حدد المساق والتوقيت لإدراج جلسة مخصصة في جدولك دون تعارض."
+        description="حدد المساق والتوقيت لإدراج جلسة مخصصة في جدولك دون تعارض مع جلساتك أو محاضراتك."
       >
         <form
           onSubmit={(e) => {

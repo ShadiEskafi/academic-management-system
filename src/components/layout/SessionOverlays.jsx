@@ -157,8 +157,9 @@ const OUTCOME_OPTIONS = [
   },
 ];
 
-function QuickUpdateForm({ submitCompletion, dismissCompletionModal }) {
+function QuickUpdateForm({ hasTopicId, submitCompletion, dismissCompletionModal }) {
   const [topicStatus, setTopicStatus] = useState('completed');
+  const [checkpointLabel, setCheckpointLabel] = useState('');
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -170,6 +171,7 @@ function QuickUpdateForm({ submitCompletion, dismissCompletionModal }) {
     const { error } = await submitCompletion({
       topicStatus,
       notes: notes.trim() || null,
+      checkpointLabel: checkpointLabel.trim() || undefined,
     });
     setSaving(false);
     if (error) {
@@ -208,6 +210,23 @@ function QuickUpdateForm({ submitCompletion, dismissCompletionModal }) {
           ))}
         </div>
       </div>
+
+      {hasTopicId && (
+        <div className="space-y-1.5">
+          <label htmlFor="quick-checkpoint" className="block text-xs font-semibold text-fg">
+            نقطة التوقف الدقيقة (اختياري)
+          </label>
+          <input
+            id="quick-checkpoint"
+            type="text"
+            maxLength={140}
+            value={checkpointLabel}
+            onChange={(e) => setCheckpointLabel(e.target.value)}
+            placeholder="مثال: شريحة 42 أو الدقيقة 25:00"
+            className="w-full rounded-xl border border-line bg-canvas px-3 py-2 text-sm text-fg placeholder:text-fg-tertiary focus:border-amber focus:outline-none"
+          />
+        </div>
+      )}
 
       <div className="space-y-1.5">
         <label htmlFor="quick-notes" className="block text-xs font-semibold text-fg">
@@ -257,6 +276,7 @@ export function QuickUpdateModal() {
     >
       <QuickUpdateForm
         key={`${pendingCompletion.session.id}:${pendingCompletion.isTimeUp ? '1' : '0'}:${pendingCompletion.actualEndTime}`}
+        hasTopicId={Boolean(pendingCompletion.session.topic_id)}
         submitCompletion={submitCompletion}
         dismissCompletionModal={dismissCompletionModal}
       />

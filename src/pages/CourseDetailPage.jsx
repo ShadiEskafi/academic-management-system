@@ -9,6 +9,7 @@ import {
   Plus,
   Check,
   AlertTriangle,
+  Bookmark,
 } from 'lucide-react';
 import { supabase } from '../api/supabaseClient.js';
 import {
@@ -42,6 +43,7 @@ import { EmptyState } from '../components/ui/EmptyState.jsx';
 import { ErrorState } from '../components/ui/ErrorState.jsx';
 import { SessionSetupModal } from '../components/layout/SessionSetupModal.jsx';
 import { TopicNode } from '../features/courses/TopicNode.jsx';
+import { TopicDetailsModal } from '../features/courses/TopicDetailsModal.jsx';
 import { AssessmentsTable } from '../features/courses/AssessmentsTable.jsx';
 import { StudySessionLog } from '../features/courses/StudySessionLog.jsx';
 import { cn } from '../utils/cn.js';
@@ -98,6 +100,9 @@ export default function CourseDetailPage() {
 
   const [completeAllOpen, setCompleteAllOpen] = useState(false);
   const [completeAllSaving, setCompleteAllSaving] = useState(false);
+
+  const [detailsTopic, setDetailsTopic] = useState(null);
+  const [detailsSaving, setDetailsSaving] = useState(false);
 
   const { data, isLoading, error, refetch } = useQuery({
     queryKey: queryKeys.courseDetail(courseId),
@@ -191,6 +196,10 @@ export default function CourseDetailPage() {
   const metrics = useMemo(() => calculateLeafProgress(localTopics), [localTopics]);
   const tree = useMemo(() => buildTopicTree(localTopics), [localTopics]);
   const allCompleted = localTopics.length > 0 && localTopics.every((t) => t.status === 'completed');
+  const activePositionTopic = useMemo(
+    () => (activePositionId ? localTopics.find((t) => t.id === activePositionId) || null : null),
+    [localTopics, activePositionId]
+  );
 
   const invalidateCourse = () => {
     qc.invalidateQueries({ queryKey: queryKeys.courseDetail(courseId) });
@@ -335,6 +344,30 @@ export default function CourseDetailPage() {
     invalidateCourse();
   }
 
+  async function handleSaveTopicDetails(topicId, updates) {
+    setDetailsSaving(true);
+    const { topic, error: err } = await updateTopic(topicId, updates);
+    setDetailsSaving(false);
+    if (err) {
+      showToast(err.message || 'تعذر حفظ تفاصيل الموضوع', 'error');
+      return { error: err };
+    }
+    setOptimisticTopics(
+      localTopics.map((t) =>
+        t.id === topicId
+          ? {
+              ...t,
+              checkpoint_label: topic?.checkpoint_label ?? updates.checkpoint_label,
+              resources: topic?.resources ?? updates.resources,
+            }
+          : t
+      )
+    );
+    showToast('تم تحديث نقطة التوقف ومصادر الموضوع', 'success');
+    invalidateCourse();
+    return { error: null };
+  }
+
   if (isLoading) return <PageSkeleton cards={3} />;
   if (error) {
     return (
@@ -469,6 +502,22 @@ export default function CourseDetailPage() {
             </span>
           </div>
         </div>
+
+        {activePositionTopic?.checkpoint_label && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line-amber bg-amber-soft/40 px-3 py-2 text-xs">
+            <span className="inline-flex items-center gap-1.5 font-semibold text-amber">
+              <Bookmark size={14} />
+              <span>آخر نقطة توقف ({activePositionTopic.title}):</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => setDetailsTopic(activePositionTopic)}
+              className="font-bold text-fg hover:text-amber transition-colors cursor-pointer"
+            >
+              {activePositionTopic.checkpoint_label}
+            </button>
+          </div>
+        )}
       </Card>
 
       {/* Tabs */}
@@ -544,6 +593,7 @@ export default function CourseDetailPage() {
                     setNewTopicTitle('');
                     setTopicFormOpen(true);
                   }}
+                  onOpenDetails={(topic) => setDetailsTopic(topic)}
                   onEdit={(topic) => {
                     setEditingTopic(topic);
                     setEditTopicTitle(topic.title);
@@ -688,6 +738,15 @@ export default function CourseDetailPage() {
         confirmLabel="تأكيد الإكمال"
         loading={completeAllSaving}
         onConfirm={handleCompleteAll}
+      />
+
+      {/* Topic Checkpoint & External Resources Modal */}
+      <TopicDetailsModal
+        open={Boolean(detailsTopic)}
+        onOpenChange={(open) => !open && setDetailsTopic(null)}
+        topic={detailsTopic}
+        onSave={handleSaveTopicDetails}
+        saving={detailsSaving}
       />
     </div>
   );

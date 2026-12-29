@@ -62,3 +62,74 @@ export function sanitizeCsvCell(value) {
   return `"${str.replace(/"/g, '""')}"`;
 }
 
+/**
+ * التحقق الصارم من أن الرابط الخارجي يستخدم بروتوكول http أو https فقط.
+ *
+ * @param {*} rawUrl - الرابط المدخل
+ * @returns {string|null} الرابط المعياري الآمن أو null إذا كان غير صالح
+ */
+export function normalizeSafeExternalUrl(rawUrl) {
+  if (!rawUrl || typeof rawUrl !== 'string') return null;
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
+    return parsed.href;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * تحديد نوع المصدر الخارجي من عنوان URL لعرض أيقونة ووسم مناسبين.
+ *
+ * @param {string} url - رابط آمن
+ * @returns {'youtube'|'drive'|'github'|'pdf'|'link'} نوع المصدر
+ */
+export function detectResourceKind(url) {
+  if (!url) return 'link';
+  try {
+    const parsed = new URL(url);
+    const host = parsed.hostname.toLowerCase();
+    const path = parsed.pathname.toLowerCase();
+    if (host === 'youtu.be' || host.endsWith('youtube.com')) return 'youtube';
+    if (host === 'drive.google.com' || host === 'docs.google.com') return 'drive';
+    if (host === 'github.com' || host.endsWith('.github.com')) return 'github';
+    if (path.endsWith('.pdf')) return 'pdf';
+    return 'link';
+  } catch {
+    return 'link';
+  }
+}
+
+/**
+ * تعقيم وتنظيم قائمة روابط المصادر الخارجية المرتبطة بموضوع دراسي (بحد أقصى 15 رابطاً).
+ *
+ * @param {Array} list - قائمة المصادر المدخلة
+ * @returns {Array<{id: string, title: string, url: string, kind: string}>} القائمة الآمنة
+ */
+export function sanitizeTopicResources(list) {
+  if (!Array.isArray(list)) return [];
+  const result = [];
+  for (let i = 0; i < list.length && result.length < 15; i += 1) {
+    const item = list[i];
+    if (!item || typeof item !== 'object') continue;
+    const safeUrl = normalizeSafeExternalUrl(item.url);
+    if (!safeUrl) continue;
+    let fallbackHost = safeUrl;
+    try {
+      fallbackHost = new URL(safeUrl).hostname.replace(/^www\./, '');
+    } catch {}
+    const cleanTitle = sanitizeInput(item.title || '').slice(0, 120) || fallbackHost;
+    const rawId = typeof item.id === 'string' && item.id.trim() ? item.id.trim().slice(0, 80) : `res-${i}-${Date.now()}`;
+    result.push({
+      id: rawId,
+      title: cleanTitle,
+      url: safeUrl,
+      kind: detectResourceKind(safeUrl),
+    });
+  }
+  return result;
+}
+

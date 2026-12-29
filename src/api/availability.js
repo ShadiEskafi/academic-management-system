@@ -188,3 +188,95 @@ export function calculateTotalWeeklyHours(slots = []) {
     formattedText: remainingMins === 0 ? `${hours} ساعة` : `${hours} ساعة و ${remainingMins} دقيقة`,
   };
 }
+
+/**
+ * استبدال جميع أوقات التفرغ الحالية بقائمة جديدة بأمان (إدراج الجديد أولاً ثم حذف القديم)
+ */
+export async function replaceAvailabilitySlots(newSlots = [], explicitUserId = null) {
+  let userId = explicitUserId;
+  if (!userId) {
+    const { data: userData, error: userError } = await supabase.auth.getUser();
+    userId = userData?.user?.id;
+    if (userError || !userId) {
+      return { savedCount: 0, error: userError || new Error('المستخدم غير مسجل الدخول.') };
+    }
+  }
+
+  const { slots: existing, error: fetchErr } = await fetchAvailability(userId);
+  if (fetchErr) return { savedCount: 0, error: fetchErr };
+
+  const oldIds = existing.map((s) => s.id);
+  const validPayloads = (newSlots || [])
+    .filter((s) => timeToMinutes(s.end_time) > timeToMinutes(s.start_time))
+    .map((s) => ({
+      user_id: userId,
+      day_of_week: s.day_of_week,
+      start_time: `${formatTimeDisplay(s.start_time)}:00+00`,
+      end_time: `${formatTimeDisplay(s.end_time)}:00+00`,
+    }));
+
+  let insertedRows = [];
+  if (validPayloads.length > 0) {
+    const { data, error: insertErr } = await supabase
+      .from('availability')
+      .insert(validPayloads)
+      .select();
+
+    if (insertErr) return { savedCount: 0, error: insertErr };
+    insertedRows = data || [];
+  }
+
+  if (oldIds.length > 0) {
+    const { error: deleteErr } = await supabase
+      .from('availability')
+      .delete()
+      .in('id', oldIds);
+
+    if (deleteErr) {
+      console.error('Error removing previous availability slots:', deleteErr);
+    }
+  }
+
+  return { savedCount: insertedRows.length, slots: insertedRows, error: null };
+}
+
+/**
+ * إضافة الفترات المستنتجة غير المتعارضة فقط إلى أوقات التفرغ الحالية
+ */
+export async function appendAvailabilitySlots(newSlots = [], explicitUserId = null) {
+  let userId = explicitUserId;
+  if (!userId) {
+    const { data: userData, error: userError } = await supabase.auth.getUser();
+    userId = userData?.user?.id;
+    if (userError || !userId) {
+      return { savedCount: 0, error: userError || new Error('المستخدم غير مسجل الدخول.') };
+    }
+  }
+
+  const { slots: existing, error: fetchErr } = await fetchAvailability(userId);
+  if (fetchErr) return { savedCount: 0, error: fetchErr };
+
+  const toInsert = (newSlots || [])
+    .filter((candidate) => {
+      if (timeToMinutes(candidate.end_time) <= timeToMinutes(candidate.start_time)) return false;
+      const sameDayExisting = existing.filter((s) => s.day_of_week === candidate.day_of_week);
+      return !hasSlotOverlap(candidate.start_time, candidate.end_time, sameDayExisting);
+    })
+    .map((s) => ({
+      user_id: userId,
+      day_of_week: s.day_of_week,
+      start_time: `${formatTimeDisplay(s.start_time)}:00+00`,
+      end_time: `${formatTimeDisplay(s.end_time)}:00+00`,
+    }));
+
+  if (toInsert.length === 0) {
+    return { savedCount: 0, slots: [], error: null };
+  }
+
+  const { data, error } = await supabase
+    .from('availability')
+    .insert(toInsert)
+    .select();
+
+  return { savedCount: (data || []).length, slots: data || [], error };
+}

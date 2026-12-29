@@ -1,5 +1,5 @@
 import { useNavigate } from 'react-router-dom';
-import { BookOpen, ChevronLeft } from 'lucide-react';
+import { BookOpen, ChevronLeft, Bookmark } from 'lucide-react';
 import { Card } from '../../components/ui/Card.jsx';
 import { Badge } from '../../components/ui/Badge.jsx';
 import { Button } from '../../components/ui/Button.jsx';
@@ -75,6 +75,12 @@ export function CourseProgressWidget({ courses = [], semesterId = '' }) {
                     <span className="block truncate text-xs font-semibold text-fg">
                       {course.current_position_topic_title || 'لا يوجد موضع محدد'}
                     </span>
+                    {course.current_position_checkpoint && (
+                      <span className="mt-0.5 inline-flex max-w-full items-center gap-1 truncate text-[11px] font-medium text-amber">
+                        <Bookmark size={11} className="shrink-0" />
+                        <span className="truncate">آخر توقف: {course.current_position_checkpoint}</span>
+                      </span>
+                    )}
                   </div>
                   <span className="inline-flex shrink-0 items-center gap-0.5 text-xs font-semibold text-amber">
                     تابع

@@ -72,6 +72,7 @@ export default function App() {
             <Route path="/dashboard" element={<DashboardPage />} />
             <Route path="/planner" element={<WeeklyPlannerPage />} />
             <Route path="/availability" element={<AvailabilityPage />} />
+            <Route path="/timetable" element={<Navigate to="/availability?tab=classes" replace />} />
             <Route path="/semesters" element={<SemestersPage />} />
             <Route path="/semesters/:semesterId/courses" element={<CoursesPage />} />
             <Route path="/semesters/:semesterId/courses/:courseId" element={<CourseDetailPage />} />

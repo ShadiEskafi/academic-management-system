@@ -18,6 +18,7 @@ export const queryKeys = {
   assessments: (courseId) => ['assessments', courseId],
   sessionsHistory: (courseId) => ['sessionsHistory', courseId],
   availability: (userId) => ['availability', userId],
+  classSchedules: (semesterId) => ['classSchedules', semesterId],
   planner: (userId, weekStartYmd) => ['planner', userId, weekStartYmd],
   admin: () => ['admin'],
 };
