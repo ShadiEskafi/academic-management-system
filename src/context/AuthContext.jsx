@@ -17,7 +17,7 @@ async function fetchUserProfileMeta(user) {
     const { data, error } = await supabase
       .from('profiles')
       .select(
-        'id, full_name, major, university, seat_number, role, is_onboarded, default_session_minutes, break_minutes, daily_course_cap, grading_scale, prior_gpa, prior_credits'
+        'id, full_name, major, university, seat_number, role, is_onboarded, default_session_minutes, break_minutes, daily_course_cap, grading_scale, prior_gpa, prior_credits, notify_exams, notify_assignments, notify_sessions'
       )
       .eq('id', user.id)
       .maybeSingle();

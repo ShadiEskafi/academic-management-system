@@ -90,6 +90,16 @@ export async function updateStudyPreferences(userId, prefs = {}) {
     payload.prior_credits = Math.round(val);
   }
 
+  if (typeof prefs.notify_exams === 'boolean') {
+    payload.notify_exams = prefs.notify_exams;
+  }
+  if (typeof prefs.notify_assignments === 'boolean') {
+    payload.notify_assignments = prefs.notify_assignments;
+  }
+  if (typeof prefs.notify_sessions === 'boolean') {
+    payload.notify_sessions = prefs.notify_sessions;
+  }
+
   const { data, error } = await supabase
     .from('profiles')
     .update(payload)

@@ -610,7 +610,11 @@ export default function CourseDetailPage() {
       )}
 
       {activeTab === 'assessments' && (
-        <AssessmentsTable courseId={courseId} onChange={invalidateCourse} />
+        <AssessmentsTable
+          courseId={courseId}
+          courseTitle={course?.title || ''}
+          onChange={invalidateCourse}
+        />
       )}
 
       {activeTab === 'log' && (

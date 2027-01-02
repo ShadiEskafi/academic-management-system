@@ -20,6 +20,8 @@ import {
   StaleSessionModal,
   QuickUpdateModal,
 } from './SessionOverlays.jsx';
+import { PwaBanners } from './PwaBanners.jsx';
+import { NotificationBell } from '../../features/notifications/NotificationBell.jsx';
 import { cn } from '../../utils/cn.js';
 
 const NAV_ITEMS = [
@@ -75,6 +77,8 @@ export default function AppShell() {
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            <NotificationBell />
+
             <Button
               variant="icon"
               onClick={toggleTheme}
@@ -128,6 +132,9 @@ export default function AppShell() {
           </div>
         </div>
       </header>
+
+      {/* Offline / Update / Install PWA Banners */}
+      <PwaBanners />
 
       {/* Main Content */}
       <main className="flex-1 pb-24 md:pb-10">

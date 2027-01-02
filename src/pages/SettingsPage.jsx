@@ -19,6 +19,7 @@ import { useToast } from '../context/ToastContext.jsx';
 import { Card } from '../components/ui/Card.jsx';
 import { Badge } from '../components/ui/Badge.jsx';
 import { Button } from '../components/ui/Button.jsx';
+import { NotificationsPwaCard } from '../features/settings/NotificationsPwaCard.jsx';
 import { cn } from '../utils/cn.js';
 
 function ProfileInfoForm({ profile, user, refreshAuthProfile }) {
@@ -510,6 +511,13 @@ export default function SettingsPage() {
 
       <StudyPreferencesForm
         key={`prefs-${profile?.id || user?.id}-${profile?.default_session_minutes || 45}-${profile?.grading_scale || 'percentage'}`}
+        profile={profile}
+        user={user}
+        refreshAuthProfile={refreshAuthProfile}
+      />
+
+      <NotificationsPwaCard
+        key={`notif-${profile?.id || user?.id}-${String(profile?.notify_exams)}-${String(profile?.notify_assignments)}-${String(profile?.notify_sessions)}`}
         profile={profile}
         user={user}
         refreshAuthProfile={refreshAuthProfile}
