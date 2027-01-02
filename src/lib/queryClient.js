@@ -21,5 +21,6 @@ export const queryKeys = {
   classSchedules: (semesterId) => ['classSchedules', semesterId],
   planner: (userId, weekStartYmd) => ['planner', userId, weekStartYmd],
   gpaData: (userId, semesterId) => ['gpaData', userId, semesterId],
+  notifications: (userId) => ['notifications', userId],
   admin: () => ['admin'],
 };

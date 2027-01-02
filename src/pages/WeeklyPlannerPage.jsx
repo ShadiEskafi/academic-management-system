@@ -16,6 +16,8 @@ import {
   AlertTriangle,
   SkipForward,
   MapPin,
+  Download,
+  CalendarPlus,
 } from 'lucide-react';
 import {
   fetchPlannerData,
@@ -33,6 +35,11 @@ import {
   INDEX_TO_DAY,
 } from '../utils/studyPlanner.js';
 import { CLASS_SESSION_TYPES } from '../utils/timetable.js';
+import {
+  buildWeeklyStudySessionsIcs,
+  buildGoogleCalendarUrl,
+  downloadIcsFile,
+} from '../utils/calendarExport.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { useToast } from '../context/ToastContext.jsx';
 import { useStudySession } from '../context/StudySessionContext.jsx';
@@ -326,6 +333,20 @@ export default function WeeklyPlannerPage() {
           <Button
             variant="secondary"
             size="sm"
+            onClick={() => {
+              const ics = buildWeeklyStudySessionsIcs(existingSessions, courses);
+              downloadIcsFile(`mihwar-plan-${weekStartYmd}.ics`, ics);
+              showToast('تم تصدير جدول المذاكرة الأسبوعي كملف .ics', 'success');
+            }}
+            disabled={!currentSemester || existingSessions.length === 0}
+          >
+            <Download size={15} />
+            <span>تصدير .ics</span>
+          </Button>
+
+          <Button
+            variant="secondary"
+            size="sm"
             onClick={openManualModal}
             disabled={!currentSemester || courses.length === 0}
           >
@@ -600,6 +621,23 @@ export default function WeeklyPlannerPage() {
 
                             {!isCompleted && !meta.is_live && (
                               <div className="flex items-center gap-0.5">
+                                {sess.scheduled_start && (
+                                  <a
+                                    href={buildGoogleCalendarUrl({
+                                      title: `مذاكرة: ${courseTitle} — ${topicTitle}`,
+                                      startDate: sess.scheduled_start,
+                                      endDate: sess.scheduled_end,
+                                      details: meta.userNotes || 'جلسة مذاكرة مجدولة عبر منصة مِحْوَر.',
+                                    })}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    title="إضافة إلى تقويم Google"
+                                    aria-label="إضافة إلى تقويم Google"
+                                    className="inline-flex h-6 w-6 items-center justify-center rounded-md text-fg-tertiary hover:bg-elevated hover:text-amber transition-colors"
+                                  >
+                                    <CalendarPlus size={12} />
+                                  </a>
+                                )}
                                 {isPastPlanned && (
                                   <Button
                                     variant="icon"

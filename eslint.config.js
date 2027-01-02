@@ -5,10 +5,25 @@ import reactRefresh from 'eslint-plugin-react-refresh';
 
 export default [
   {
-    ignores: ['dist/**', 'node_modules/**'],
+    ignores: ['dist/**', 'node_modules/**', 'supabase/functions/**'],
+  },
+  {
+    files: ['public/sw.js'],
+    languageOptions: {
+      ecmaVersion: 2024,
+      sourceType: 'script',
+      globals: {
+        ...globals.serviceworker,
+      },
+    },
+    rules: {
+      ...js.configs.recommended.rules,
+      'no-empty': ['error', { allowEmptyCatch: true }],
+    },
   },
   {
     files: ['**/*.{js,jsx}'],
+    ignores: ['public/sw.js'],
     languageOptions: {
       ecmaVersion: 2024,
       sourceType: 'module',

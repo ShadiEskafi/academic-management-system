@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Plus, Edit3, Trash2, Calendar, Check, AlertTriangle } from 'lucide-react';
+import { Plus, Edit3, Trash2, Calendar, Check, AlertTriangle, Download, CalendarPlus } from 'lucide-react';
 import {
   fetchCourseAssessments,
   createAssignment,
@@ -19,6 +19,11 @@ import { Modal } from '../../components/ui/Modal.jsx';
 import { ConfirmModal } from '../../components/ui/ConfirmModal.jsx';
 import { EmptyState } from '../../components/ui/EmptyState.jsx';
 import { Skeleton } from '../../components/ui/Skeleton.jsx';
+import {
+  buildAssessmentsIcs,
+  buildGoogleCalendarUrl,
+  downloadIcsFile,
+} from '../../utils/calendarExport.js';
 import { cn } from '../../utils/cn.js';
 
 const TYPE_META = {
@@ -31,7 +36,7 @@ const TYPE_META = {
   practical: { label: 'عملي', variant: 'neutral' },
 };
 
-export function AssessmentsTable({ courseId, onChange }) {
+export function AssessmentsTable({ courseId, courseTitle = '', onChange }) {
   const { showToast } = useToast();
   const qc = useQueryClient();
 
@@ -238,6 +243,19 @@ export function AssessmentsTable({ courseId, onChange }) {
         </div>
 
         <div className="flex flex-wrap gap-2">
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={!assessments.some((a) => Boolean(a.date))}
+            onClick={() => {
+              const ics = buildAssessmentsIcs(assessments, courseTitle);
+              downloadIcsFile(`mihwar-assessments-${courseTitle || 'course'}.ics`, ics);
+              showToast('تم تصدير مواعيد الاستحقاقات كملف .ics', 'success');
+            }}
+          >
+            <Download size={14} />
+            <span>تصدير .ics</span>
+          </Button>
           <Button variant="secondary" size="sm" onClick={openAssignCreate}>
             <Plus size={14} />
             <span>إضافة واجب / تكليف</span>
@@ -387,6 +405,23 @@ export function AssessmentsTable({ courseId, onChange }) {
                     </td>
                     <td className="px-4 py-3">
                       <div className="flex items-center justify-center gap-1">
+                        {item.date && (
+                          <a
+                            href={buildGoogleCalendarUrl({
+                              title: `${item.category === 'exam' ? 'اختبار' : 'تسليم'}: ${item.title}${courseTitle ? ` (${courseTitle})` : ''}`,
+                              startDate: item.date,
+                              allDay: true,
+                              details: `مساق ${courseTitle || 'دراسي'}${item.category === 'exam' && item.weight ? ` — الوزن: ${item.weight}%` : ''}`,
+                            })}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            title="إضافة إلى تقويم Google"
+                            aria-label="إضافة إلى تقويم Google"
+                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-fg-secondary hover:bg-elevated hover:text-amber transition-colors"
+                          >
+                            <CalendarPlus size={14} />
+                          </a>
+                        )}
                         <Button
                           variant="icon"
                           aria-label="تعديل"

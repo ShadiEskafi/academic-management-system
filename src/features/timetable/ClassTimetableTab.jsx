@@ -11,6 +11,7 @@ import {
   AlertTriangle,
   Check,
   GraduationCap,
+  Download,
 } from 'lucide-react';
 import { supabase } from '../../api/supabaseClient.js';
 import {
@@ -26,6 +27,7 @@ import {
   deleteClassSchedule,
 } from '../../api/classSchedules.js';
 import { CLASS_SESSION_TYPES } from '../../utils/timetable.js';
+import { buildClassSchedulesIcs, downloadIcsFile } from '../../utils/calendarExport.js';
 import { useAuth } from '../../context/AuthContext.jsx';
 import { useToast } from '../../context/ToastContext.jsx';
 import { Card } from '../../components/ui/Card.jsx';
@@ -386,6 +388,18 @@ export function ClassTimetableTab({ existingAvailability = [], onSwitchToAvailab
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="secondary"
+            onClick={() => {
+              const ics = buildClassSchedulesIcs(schedules, semester);
+              downloadIcsFile(`mihwar-timetable-${semester.title || 'semester'}.ics`, ics);
+              showToast('تم تصدير جدول المحاضرات كملف .ics', 'success');
+            }}
+            disabled={schedules.length === 0}
+          >
+            <Download size={15} />
+            <span>تصدير .ics</span>
+          </Button>
           <Button
             variant="secondary"
             onClick={() => setAutoModalOpen(true)}
