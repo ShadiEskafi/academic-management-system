@@ -55,6 +55,7 @@ export function AssessmentsTable({ courseId, onChange }) {
     examType: 'midterm',
     examDate: '',
     weight: '',
+    obtainedScore: '',
   });
   const [examErr, setExamErr] = useState('');
 
@@ -159,7 +160,7 @@ export function AssessmentsTable({ courseId, onChange }) {
   }
 
   function openExamCreate() {
-    setExamForm({ title: '', examType: 'midterm', examDate: '', weight: '' });
+    setExamForm({ title: '', examType: 'midterm', examDate: '', weight: '', obtainedScore: '' });
     setExamErr('');
     setExamModal({ mode: 'create' });
   }
@@ -170,6 +171,7 @@ export function AssessmentsTable({ courseId, onChange }) {
       examType: raw.exam_type || 'midterm',
       examDate: raw.exam_date || '',
       weight: raw.weight ?? '',
+      obtainedScore: raw.obtained_score ?? '',
     });
     setExamErr('');
     setExamModal({ mode: 'edit', data: raw });
@@ -347,13 +349,24 @@ export function AssessmentsTable({ courseId, onChange }) {
                       </div>
                     </td>
                     <td className="px-4 py-3 text-xs text-fg-secondary tabular-nums">
-                      {item.category === 'exam'
-                        ? item.weight != null
-                          ? `${item.weight}%`
-                          : '—'
-                        : item.estimated_minutes
-                        ? `${item.estimated_minutes} د`
-                        : '—'}
+                      <div className="flex flex-col items-start gap-1">
+                        <span>
+                          {item.category === 'exam'
+                            ? item.weight != null
+                              ? `${item.weight}%`
+                              : '—'
+                            : item.estimated_minutes
+                            ? `${item.estimated_minutes} د`
+                            : '—'}
+                        </span>
+                        {item.category === 'exam' &&
+                          item.obtained_score !== null &&
+                          item.obtained_score !== undefined && (
+                            <Badge variant="emerald" className="text-[10px] px-1.5 py-0 tabular-nums">
+                              الدرجة: {item.obtained_score}%
+                            </Badge>
+                          )}
+                      </div>
                     </td>
                     <td className="px-4 py-3">
                       {item.category === 'assignment' ? (
@@ -535,6 +548,7 @@ export function AssessmentsTable({ courseId, onChange }) {
               examType: examForm.examType,
               examDate: examForm.examDate,
               weight: examForm.weight !== '' ? Number(examForm.weight) : null,
+              obtainedScore: examForm.obtainedScore !== '' ? Number(examForm.obtainedScore) : null,
             });
           }}
           className="space-y-4"
@@ -589,6 +603,23 @@ export function AssessmentsTable({ courseId, onChange }) {
                 className="w-full rounded-xl border border-line bg-canvas px-3 py-2.5 text-sm text-fg bidi-plaintext"
               />
             </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="block text-xs font-semibold text-fg">
+              الدرجة المحصلة % (اختياري — لحساب النهائي)
+            </label>
+            <input
+              type="number"
+              min={0}
+              max={100}
+              step={0.5}
+              dir="ltr"
+              value={examForm.obtainedScore}
+              onChange={(e) => setExamForm((f) => ({ ...f, obtainedScore: e.target.value }))}
+              placeholder="مثال: 88"
+              className="w-full rounded-xl border border-line bg-canvas px-3 py-2.5 text-sm text-fg placeholder:text-fg-tertiary bidi-plaintext"
+            />
           </div>
 
           {examErr && <p className="text-xs text-danger">{examErr}</p>}

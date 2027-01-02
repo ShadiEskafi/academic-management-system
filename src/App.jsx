@@ -17,6 +17,8 @@ const SemestersPage = lazy(() => import('./pages/SemestersPage.jsx'));
 const CoursesPage = lazy(() => import('./pages/CoursesPage.jsx'));
 const CourseDetailPage = lazy(() => import('./pages/CourseDetailPage.jsx'));
 const AvailabilityPage = lazy(() => import('./pages/AvailabilityPage.jsx'));
+const GpaSimulatorPage = lazy(() => import('./pages/GpaSimulatorPage.jsx'));
+const SettingsPage = lazy(() => import('./pages/SettingsPage.jsx'));
 const AdminPage = lazy(() => import('./pages/AdminPage.jsx'));
 
 function RouteFallback() {
@@ -73,6 +75,8 @@ export default function App() {
             <Route path="/planner" element={<WeeklyPlannerPage />} />
             <Route path="/availability" element={<AvailabilityPage />} />
             <Route path="/timetable" element={<Navigate to="/availability?tab=classes" replace />} />
+            <Route path="/gpa" element={<GpaSimulatorPage />} />
+            <Route path="/settings" element={<SettingsPage />} />
             <Route path="/semesters" element={<SemestersPage />} />
             <Route path="/semesters/:semesterId/courses" element={<CoursesPage />} />
             <Route path="/semesters/:semesterId/courses/:courseId" element={<CourseDetailPage />} />

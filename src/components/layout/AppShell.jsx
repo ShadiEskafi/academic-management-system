@@ -4,6 +4,8 @@ import {
   Calendar,
   BookOpen,
   Clock,
+  Calculator,
+  Settings,
   Sun,
   Moon,
   LogOut,
@@ -25,6 +27,7 @@ const NAV_ITEMS = [
   { to: '/planner', label: 'جدول المذاكرة', shortLabel: 'الجدول', icon: Calendar },
   { to: '/semesters', label: 'الفصول الدراسية', shortLabel: 'الفصول', icon: BookOpen },
   { to: '/availability', label: 'أوقات التفرغ', shortLabel: 'التفرغ', icon: Clock },
+  { to: '/gpa', label: 'محاكي المعدل', shortLabel: 'المعدل', icon: Calculator },
 ];
 
 export default function AppShell() {
@@ -91,14 +94,27 @@ export default function AppShell() {
               </Link>
             )}
 
-            <div className="hidden items-center gap-2 rounded-full border border-line bg-surface px-2.5 py-1 lg:flex">
+            <Link
+              to="/settings"
+              aria-label="الإعدادات والملف الشخصي"
+              title="الإعدادات والملف الشخصي"
+              className="lg:hidden inline-flex h-9 w-9 items-center justify-center rounded-xl border border-line bg-surface text-fg-secondary hover:bg-elevated hover:text-fg transition-colors"
+            >
+              <Settings size={16} />
+            </Link>
+
+            <Link
+              to="/settings"
+              className="hidden items-center gap-2 rounded-full border border-line bg-surface px-2.5 py-1 hover:border-amber transition-colors lg:flex"
+              title="الملف الشخصي والإعدادات"
+            >
               <span className="flex h-6 w-6 items-center justify-center rounded-full bg-amber-soft text-xs font-bold text-amber">
                 {initial}
               </span>
               <span className="max-w-44 truncate text-xs text-fg-secondary bidi-plaintext" dir="ltr" title={userEmail}>
                 {userEmail}
               </span>
-            </div>
+            </Link>
 
             <Button
               variant="secondary"

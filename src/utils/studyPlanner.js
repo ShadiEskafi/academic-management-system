@@ -133,10 +133,13 @@ export function calculateCoursePriorityScore(
 }
 
 /**
- * تجزئة فترات التفرغ الطويلة إلى فترات قياسية (45-60 دقيقة دراسة + 15 دقيقة راحة)
+ * تجزئة فترات التفرغ الطويلة إلى فترات قياسية قابلة للتخصيص (الافتراضي: 50 دقيقة دراسة + 15 دقيقة راحة)
  */
-export function chunkAvailabilitySlots(slots = []) {
+export function chunkAvailabilitySlots(slots = [], { sessionMinutes = 50, breakMinutes = 15 } = {}) {
   const chunks = [];
+  const targetDur = clamp(Number(sessionMinutes) || 50, 20, 120);
+  const restDur = clamp(Number(breakMinutes) >= 0 ? Number(breakMinutes) : 15, 0, 45);
+  const minChunk = Math.min(45, targetDur);
 
   slots.forEach((slot) => {
     const dayKey = slot.day_of_week;
@@ -146,7 +149,7 @@ export function chunkAvailabilitySlots(slots = []) {
 
     if (totalMins <= 0) return;
 
-    if (totalMins <= 60) {
+    if (totalMins <= targetDur + 10) {
       chunks.push({
         dayOfWeek: dayKey,
         startMinutes: startMin,
@@ -155,15 +158,15 @@ export function chunkAvailabilitySlots(slots = []) {
       });
     } else {
       let currStart = startMin;
-      while (currStart + 45 <= endMin) {
-        const currEnd = Math.min(currStart + 50, endMin);
+      while (currStart + minChunk <= endMin) {
+        const currEnd = Math.min(currStart + targetDur, endMin);
         chunks.push({
           dayOfWeek: dayKey,
           startMinutes: currStart,
           endMinutes: currEnd,
           durationMinutes: currEnd - currStart,
         });
-        currStart = currEnd + 15;
+        currStart = currEnd + restDur;
       }
     }
   });
@@ -267,6 +270,8 @@ export function generateWeeklyPlanAlgorithm({
   existingSessions = [],
   missedCountsByCourse = {},
   dailyCap = 2,
+  sessionMinutes = 50,
+  breakMinutes = 15,
   today = new Date(),
 }) {
   const baseWeekStart = getLocalWeekStartDate(weekStartDate || today);
@@ -333,7 +338,7 @@ export function generateWeeklyPlanAlgorithm({
   ];
 
   // 4. تجزئة فترات التفرغ وإزالة أي شريحة تتعارض مع محاضرة أو جلسة ثابتة
-  const allChunks = chunkAvailabilitySlots(availabilitySlots);
+  const allChunks = chunkAvailabilitySlots(availabilitySlots, { sessionMinutes, breakMinutes });
   const freeChunks = allChunks.filter((chunk) => !hasIntervalConflict(chunk, occupiedIntervals));
 
   if (evaluatedCourses.length === 0 || freeChunks.length === 0) {

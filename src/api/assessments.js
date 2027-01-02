@@ -86,6 +86,7 @@ export async function fetchCourseAssessments(courseId) {
       priority: item.exam_type === 'final' || item.exam_type === 'midterm' ? 'high' : 'medium',
       status: isPast ? 'completed' : 'pending',
       weight: item.weight,
+      obtained_score: item.obtained_score ?? null,
       diffDays,
       raw: item,
     };

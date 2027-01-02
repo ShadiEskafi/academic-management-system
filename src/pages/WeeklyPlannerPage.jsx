@@ -70,11 +70,15 @@ function formatTimeRange(startIso, endIso) {
 }
 
 export default function WeeklyPlannerPage() {
-  const { user } = useAuth();
+  const { user, profile } = useAuth();
   const { showToast } = useToast();
   const { isSessionActive, startFromPlannedSession } = useStudySession();
   const navigate = useNavigate();
   const qc = useQueryClient();
+
+  const prefSessionMinutes = profile?.default_session_minutes || 45;
+  const prefBreakMinutes = profile?.break_minutes || 15;
+  const prefDailyCap = profile?.daily_course_cap || 2;
 
   const [weekStart, setWeekStart] = useState(() => getLocalWeekStartDate(new Date()));
   const weekStartYmd = formatLocalDateYMD(weekStart);
@@ -120,6 +124,9 @@ export default function WeeklyPlannerPage() {
         assignments: data?.assignments || [],
         existingSessions: data?.existingSessions || [],
         missedCountsByCourse: data?.missedCountsByCourse || {},
+        dailyCap: prefDailyCap,
+        sessionMinutes: prefSessionMinutes,
+        breakMinutes: prefBreakMinutes,
       });
       const saveRes = await saveWeeklyPlan({
         weekStartDateInput: weekStart,
@@ -357,8 +364,18 @@ export default function WeeklyPlannerPage() {
       {/* Priority Allocation Summary */}
       {currentSemester && courseAllocation.length > 0 && (
         <Card className="p-4">
-          <div className="mb-2.5 flex items-center justify-between gap-2">
-            <span className="text-xs font-bold text-fg">ملخص توزيع الساعات لهذا الأسبوع</span>
+          <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-bold text-fg">ملخص توزيع الساعات لهذا الأسبوع</span>
+              <button
+                type="button"
+                onClick={() => navigate('/settings')}
+                className="rounded-full border border-line bg-elevated px-2.5 py-0.5 text-[11px] font-medium text-fg-secondary hover:border-amber hover:text-amber transition-colors tabular-nums cursor-pointer"
+                title="تعديل تفضيلات المذاكرة والجدولة"
+              >
+                الجلسة: {prefSessionMinutes}د • الراحة: {prefBreakMinutes}د • الحد اليومي: {prefDailyCap}
+              </button>
+            </div>
             <button
               type="button"
               onClick={() => navigate('/availability?tab=classes')}

@@ -153,4 +153,34 @@ describe('studyPlanner utilities', () => {
     expect(sundayOverlap).toBe(false);
     expect(result.courseSummary.find((c) => c.courseId === 'high')?.missedSessionsCount).toBe(2);
   });
+
+  it('respects custom sessionMinutes, breakMinutes, and dailyCap preferences', () => {
+    const weekStart = new Date(2026, 8, 20, 0, 0, 0);
+    // 100 minutes with 25m session + 5m break => [09:00-09:25, 09:30-09:55, 10:00-10:25, 10:30-10:40?] -> 90m gives 3 exact 25m sessions
+    const slots = [{ day_of_week: 'sunday', start_time: '09:00:00', end_time: '10:30:00' }];
+    const courses = [{ id: 'c1', title: 'Math', difficulty: 'hard', credit_hours: 3, totalTopics: 5, completedTopics: 0 }];
+
+    const resCap3 = generateWeeklyPlanAlgorithm({
+      weekStartDate: weekStart,
+      availabilitySlots: slots,
+      courses,
+      sessionMinutes: 25,
+      breakMinutes: 5,
+      dailyCap: 3,
+      today: weekStart,
+    });
+    expect(resCap3.plannedSessions).toHaveLength(3);
+    expect(resCap3.plannedSessions[0].durationMinutes).toBe(25);
+
+    const resCap1 = generateWeeklyPlanAlgorithm({
+      weekStartDate: weekStart,
+      availabilitySlots: slots,
+      courses,
+      sessionMinutes: 25,
+      breakMinutes: 5,
+      dailyCap: 1,
+      today: weekStart,
+    });
+    expect(resCap1.plannedSessions).toHaveLength(1);
+  });
 });

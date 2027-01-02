@@ -174,7 +174,7 @@ export async function createCourse({
  */
 export async function updateCourse(
   courseId,
-  { title, creditHours, difficulty, priority },
+  { title, creditHours, difficulty, priority, targetGrade, expectedGrade },
 ) {
   const payload = {};
 
@@ -194,6 +194,17 @@ export async function updateCourse(
     payload.priority = priority;
   }
 
+  if (targetGrade !== undefined) {
+    payload.target_grade = targetGrade === null || targetGrade === "" ? null : String(targetGrade).trim();
+  }
+
+  if (expectedGrade !== undefined) {
+    payload.expected_grade =
+      expectedGrade === null || expectedGrade === ""
+        ? null
+        : Math.min(100, Math.max(0, Number(expectedGrade)));
+  }
+
   const { data, error } = await supabase
     .from("courses")
     .update(payload)
@@ -205,6 +216,28 @@ export async function updateCourse(
     course: data ?? null,
     error,
   };
+}
+
+/**
+ * Batch-update expected_grade and target_grade for real courses in parallel (O(1) batch).
+ */
+export async function batchUpdateCourseGrades(updates = []) {
+  if (!Array.isArray(updates) || updates.length === 0) {
+    return { updatedCount: 0, error: null };
+  }
+
+  const results = await Promise.all(
+    updates.map((u) =>
+      updateCourse(u.courseId, {
+        expectedGrade: u.expectedGrade,
+        targetGrade: u.targetGrade,
+      })
+    )
+  );
+
+  const firstError = results.find((r) => r.error)?.error || null;
+  const updatedCount = results.filter((r) => !r.error).length;
+  return { updatedCount, error: firstError };
 }
 
 /**
