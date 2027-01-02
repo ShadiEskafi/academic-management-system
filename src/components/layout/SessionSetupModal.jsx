@@ -3,8 +3,9 @@ import { Play } from 'lucide-react';
 import { Modal } from '../ui/Modal.jsx';
 import { Button } from '../ui/Button.jsx';
 import { flattenTopicTree } from '../../utils/courseProgress.js';
+import { useAuth } from '../../context/AuthContext.jsx';
 
-function SessionSetupForm({ flatTopics, currentTopicId, onClose, onStart }) {
+function SessionSetupForm({ flatTopics, currentTopicId, defaultDurationMinutes, onClose, onStart }) {
   const defaultTopicId = useMemo(() => {
     if (currentTopicId && flatTopics.some((t) => t.id === currentTopicId)) {
       return currentTopicId;
@@ -14,7 +15,7 @@ function SessionSetupForm({ flatTopics, currentTopicId, onClose, onStart }) {
   }, [currentTopicId, flatTopics]);
 
   const [selectedTopicId, setSelectedTopicId] = useState(defaultTopicId);
-  const [durationMinutes, setDurationMinutes] = useState(45);
+  const [durationMinutes, setDurationMinutes] = useState(defaultDurationMinutes);
 
   function handleSubmit(e) {
     e.preventDefault();
@@ -90,6 +91,8 @@ export function SessionSetupModal({
   currentTopicId = null,
   onStart,
 }) {
+  const { profile } = useAuth();
+  const defaultDurationMinutes = profile?.default_session_minutes || 45;
   const flatTopics = useMemo(() => flattenTopicTree(topics), [topics]);
 
   return (
@@ -102,9 +105,10 @@ export function SessionSetupModal({
     >
       {open && (
         <SessionSetupForm
-          key={`${currentTopicId || 'auto'}-${flatTopics.length}`}
+          key={`${currentTopicId || 'auto'}-${flatTopics.length}-${defaultDurationMinutes}`}
           flatTopics={flatTopics}
           currentTopicId={currentTopicId}
+          defaultDurationMinutes={defaultDurationMinutes}
           onClose={() => onOpenChange(false)}
           onStart={onStart}
         />

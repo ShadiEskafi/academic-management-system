@@ -26,6 +26,7 @@ export async function createExam({
   examType = 'midterm',
   examDate = null,
   weight = null,
+  obtainedScore = null,
 }) {
   const { data: userData, error: userError } = await supabase.auth.getUser();
   const userId = userData?.user?.id;
@@ -42,6 +43,11 @@ export async function createExam({
     return { exam: null, error: new Error('عنوان الامتحان مطلوب.') };
   }
 
+  const cleanScore =
+    obtainedScore !== null && obtainedScore !== '' && obtainedScore !== undefined
+      ? Math.min(100, Math.max(0, Number(obtainedScore)))
+      : null;
+
   const { data, error } = await supabase
     .from('exams')
     .insert({
@@ -51,6 +57,7 @@ export async function createExam({
       exam_type: examType || 'midterm',
       exam_date: examDate || null,
       weight: weight !== null && weight !== '' ? Number(weight) : null,
+      obtained_score: cleanScore,
     })
     .select()
     .single();
@@ -70,6 +77,11 @@ export async function updateExam(examId, updates) {
   if (updates.examDate !== undefined) payload.exam_date = updates.examDate || null;
   if (updates.weight !== undefined) {
     payload.weight = updates.weight !== null && updates.weight !== '' ? Number(updates.weight) : null;
+  }
+  const rawScore = updates.obtained_score !== undefined ? updates.obtained_score : updates.obtainedScore;
+  if (rawScore !== undefined) {
+    payload.obtained_score =
+      rawScore !== null && rawScore !== '' ? Math.min(100, Math.max(0, Number(rawScore))) : null;
   }
 
   const { data, error } = await supabase
